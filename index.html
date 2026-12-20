@@ -177,8 +177,9 @@
       </div>
 
       <div id="onlineBox" style="display:none; margin-bottom:14px;">
+        <label for="onlineName" style="display:block; font-weight:700; font-size:0.88rem; margin-bottom:6px; color:#e2e8f0;">Your Player Name</label>
         <div class="row" style="margin-bottom:10px;">
-          <input id="onlineName" type="text" value="Josh" placeholder="Your nickname" style="flex:1;" />
+          <input id="onlineName" type="text" value="" maxlength="14" placeholder="Enter your name..." style="flex:1;" />
           <button class="btn secondary" id="btnOpenFbModal" type="button">⚙️ Firebase Setup</button>
         </div>
         <div class="row">
@@ -220,6 +221,10 @@
       <h2>Online Room Lobby</h2>
       <p class="muted">Share this 4-letter code with a friend on another device:</p>
       <div class="room-code" id="lobbyRoomCode">----</div>
+      <div class="row" style="justify-content:center; margin-top:12px;">
+        <input id="lobbyNameInput" type="text" maxlength="14" placeholder="Change your name..." style="max-width:200px; text-align:center;" />
+        <button class="btn secondary" id="btnUpdateLobbyName" type="button">Update Name</button>
+      </div>
       <div class="player-list" id="lobbyPlayers"></div>
       <div class="row" style="justify-content:center; margin-top:12px;">
         <button class="btn gold" id="btnToggleReady" type="button">Toggle Ready ✅</button>
@@ -365,6 +370,9 @@ window.QUEST_FIREBASE_CONFIG = {
   function persistSave() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (e) {}
     updateHeader();
+    if (saveData.nickname) {
+      document.getElementById('onlineName').value = saveData.nickname;
+    }
   }
 
   function showToast(msg) {
@@ -692,6 +700,23 @@ window.QUEST_FIREBASE_CONFIG = {
     return s;
   }
 
+  function getRequiredOnlineName() {
+    const input = document.getElementById('onlineName');
+    const nick = (input.value || '').trim().slice(0, 14);
+    if (!nick) {
+      input.style.borderColor = '#ef4444';
+      input.focus();
+      showToast('Please enter your name first!');
+      return null;
+    }
+    input.style.borderColor = 'rgba(255,255,255,0.18)';
+    saveData.nickname = nick;
+    persistSave();
+    const lobbyInput = document.getElementById('lobbyNameInput');
+    if (lobbyInput) lobbyInput.value = nick;
+    return nick;
+  }
+
   async function createOnlineRoom() {
     const status = document.getElementById('onlineStatus');
     try {
@@ -700,7 +725,8 @@ window.QUEST_FIREBASE_CONFIG = {
       roomCode = randomCode();
       isHost = true;
       roomRef = db.ref('rooms/' + roomCode);
-      const nick = (document.getElementById('onlineName').value || 'Host').trim().slice(0, 14);
+      const nick = getRequiredOnlineName();
+      if (!nick) { status.textContent = 'Enter your name above before creating a room.'; return; }
       await roomRef.set({
         status: 'lobby',
         seed: Math.floor(Math.random() * 1e9),
@@ -733,7 +759,8 @@ window.QUEST_FIREBASE_CONFIG = {
       }
       roomCode = code;
       isHost = false;
-      const nick = (document.getElementById('onlineName').value || 'Player').trim().slice(0, 14);
+      const nick = getRequiredOnlineName();
+      if (!nick) { status.textContent = 'Enter your name above before joining a room.'; return; }
       const meRef = roomRef.child('players/' + playerId);
       await meRef.set({ name: nick, ready: false, score: 0, progress: 0, arcade: 0, host: false });
       meRef.onDisconnect().remove();
@@ -1199,6 +1226,17 @@ window.QUEST_FIREBASE_CONFIG = {
     document.getElementById('btnCreateRoom').onclick = createOnlineRoom;
     document.getElementById('btnJoinRoom').onclick = joinOnlineRoom;
     document.getElementById('btnLeaveRoom').onclick = leaveRoom;
+    document.getElementById('btnUpdateLobbyName').onclick = () => {
+      if (!roomRef) return;
+      const input = document.getElementById('lobbyNameInput');
+      const nick = (input.value || '').trim().slice(0, 14);
+      if (!nick) return showToast('Please type a name!');
+      saveData.nickname = nick;
+      persistSave();
+      document.getElementById('onlineName').value = nick;
+      roomRef.child('players/' + playerId).update({ name: nick });
+      showToast('Name updated to ' + nick + '!');
+    };
     document.getElementById('btnToggleReady').onclick = async () => {
       if (!roomRef) return;
       const snap = await roomRef.child('players/' + playerId + '/ready').once('value');
