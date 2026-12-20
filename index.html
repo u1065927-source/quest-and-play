@@ -180,14 +180,13 @@
         <label for="onlineName" style="display:block; font-weight:700; font-size:0.88rem; margin-bottom:6px; color:#e2e8f0;">Your Player Name</label>
         <div class="row" style="margin-bottom:10px;">
           <input id="onlineName" type="text" value="" maxlength="14" placeholder="Enter your name..." style="flex:1;" />
-          <button class="btn secondary" id="btnOpenFbModal" type="button">⚙️ Firebase Setup</button>
         </div>
         <div class="row">
           <button class="btn good" id="btnCreateRoom" type="button">Create Online Room</button>
           <input id="joinCodeInput" type="text" maxlength="4" placeholder="CODE" style="width:100px; text-transform:uppercase; text-align:center; font-weight:900; letter-spacing:2px;" />
           <button class="btn" id="btnJoinRoom" type="button">Join Room</button>
         </div>
-        <p class="muted" id="onlineStatus" style="margin-top:8px;">Firebase Realtime Database connected.</p>
+        <p class="muted" id="onlineStatus" style="margin-top:8px;">Online rooms ready!</p>
       </div>
 
       <h3>Question Mode</h3>
@@ -316,18 +315,7 @@
   </div>
 </div>
 
-<!-- FIREBASE SETUP MODAL -->
-<div class="modal-backdrop" id="fbModal">
-  <div class="modal">
-    <h2>⚙️ Firebase Setup</h2>
-    <p class="muted">Pre-configured with your Quest &amp; Play database! You can override the config JSON here if needed.</p>
-    <textarea id="fbConfigInput" rows="7" style="width:100%; font-family:monospace; font-size:0.8rem;"></textarea>
-    <div class="row" style="margin-top:10px; justify-content:space-between;">
-      <button class="btn good" id="btnSaveFbConfig" type="button">Save Config</button>
-      <button class="btn secondary" id="btnCloseFbModal" type="button">Close</button>
-    </div>
-  </div>
-</div>
+
 
 <div class="toast" id="toast"></div>
 
@@ -661,10 +649,6 @@ window.QUEST_FIREBASE_CONFIG = {
   }
 
   function getActiveFbConfig() {
-    try {
-      const saved = localStorage.getItem(FB_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch (e) {}
     return window.QUEST_FIREBASE_CONFIG || null;
   }
 
@@ -720,7 +704,7 @@ window.QUEST_FIREBASE_CONFIG = {
   async function createOnlineRoom() {
     const status = document.getElementById('onlineStatus');
     try {
-      status.textContent = 'Connecting to Firebase...';
+      status.textContent = 'Creating room...';
       const db = await ensureFirebase();
       roomCode = randomCode();
       isHost = true;
@@ -1292,22 +1276,7 @@ window.QUEST_FIREBASE_CONFIG = {
       } catch (e) { showToast('Could not read save code.'); }
     };
 
-    // Firebase modal
-    document.getElementById('btnOpenFbModal').onclick = () => {
-      document.getElementById('fbConfigInput').value = JSON.stringify(getActiveFbConfig(), null, 2);
-      document.getElementById('fbModal').classList.add('active');
-    };
-    document.getElementById('btnCloseFbModal').onclick = () => document.getElementById('fbModal').classList.remove('active');
-    document.getElementById('btnSaveFbConfig').onclick = () => {
-      try {
-        const parsed = JSON.parse(document.getElementById('fbConfigInput').value);
-        if (!parsed.databaseURL) return showToast('Config needs databaseURL!');
-        localStorage.setItem(FB_KEY, JSON.stringify(parsed));
-        fbReady = false; fbDb = null;
-        document.getElementById('fbModal').classList.remove('active');
-        showToast('Firebase config saved!');
-      } catch (e) { showToast('Invalid JSON format.'); }
-    };
+
   });
 })();
 </script>
