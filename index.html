@@ -151,8 +151,10 @@
   <div class="stats">
     <span class="pill gold">🪙 <span id="statCoins">0</span></span>
     <span class="pill">⭐ <span id="statStars">0</span></span>
-    <span class="pill">♾️ <span id="statTotalQ">0</span></span>
-    <button class="icon-btn" id="btnSaveModal" type="button">☁️ Auto-Save</button>
+    <span class="pill">🏆 <span id="statAchCount">0</span></span>
+    <button class="icon-btn" id="btnLeaderboard" type="button">🥇 Board</button>
+    <button class="icon-btn" id="btnAchievements" type="button">🏅 Badges</button>
+    <button class="icon-btn" id="btnSaveModal" type="button" title="Auto-saving enabled">☁️ Saved</button>
     <button class="icon-btn" id="btnSound" type="button">🔊</button>
   </div>
 </header>
@@ -209,6 +211,14 @@
         <button class="chip" data-topic="Math Challenge" type="button">➕ Math Challenge</button>
         <button class="chip" data-topic="World & Sports" type="button">🌍 World &amp; Sports</button>
         <button class="chip" data-topic="History & Inventions" type="button">🏛️ History &amp; Inventions</button>
+      </div>
+
+      <div id="bossBannerHome" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); border-radius:12px; padding:10px 14px; margin:12px 0;">
+        <div class="row" style="justify-content:space-between; font-size:0.88rem; font-weight:800;">
+          <span id="bossBannerText">👾 Boss Battle in 5 quests! (0 / 5)</span>
+          <span class="pill" style="font-size:0.75rem;">Bosses Defeated: <span id="statBosses">0</span></span>
+        </div>
+        <div class="progress-wrap" style="margin:8px 0 0; height:8px;"><div class="progress-bar" id="bossProgressBar" style="background:linear-gradient(90deg,#f59e0b,#ef4444);"></div></div>
       </div>
 
       <div class="row" style="margin-top:10px;">
@@ -328,6 +338,31 @@
   </div>
 </div>
 
+<!-- FRIENDS LEADERBOARD MODAL -->
+<div class="modal-backdrop" id="lbModal">
+  <div class="modal">
+    <h2>🥇 Friends Leaderboard</h2>
+    <p class="muted">Live rankings across everyone who plays on this link. Auto-updates whenever a quest or game finishes!</p>
+    <div id="globalLbList" class="player-list">Loading leaderboard...</div>
+    <div class="row" style="justify-content:space-between; margin-top:12px;">
+      <button class="btn secondary" id="btnRefreshLb" type="button">↻ Refresh</button>
+      <button class="btn secondary" id="btnCloseLbModal" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ACHIEVEMENTS MODAL -->
+<div class="modal-backdrop" id="achModal">
+  <div class="modal">
+    <h2>🏅 Achievements</h2>
+    <p class="muted">Earn badges by completing quests, beating Boss Levels, and playing arcade games!</p>
+    <div id="achList" class="player-list"></div>
+    <div class="row" style="justify-content:flex-end; margin-top:12px;">
+      <button class="btn secondary" id="btnCloseAchModal" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -350,10 +385,14 @@ window.QUEST_FIREBASE_CONFIG = {
   const FB_KEY = 'quest_and_play_fb_config';
 
   const DEFAULT_SAVE = {
-    version: 1,
+    version: 2,
+    deviceId: 'd_' + Math.random().toString(36).slice(2, 10),
     coins: 0,
     stars: 0,
     totalQuestions: 0,
+    questsCompleted: 0,
+    bossesDefeated: 0,
+    achievements: {},
     sound: true,
     highScores: {},
     unlockedLevels: {},
@@ -371,8 +410,9 @@ window.QUEST_FIREBASE_CONFIG = {
   function getProfileKey() {
     const name = (saveData.profileName || saveData.nickname || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
     const pin = (saveData.profilePin || '').trim().replace(/[^0-9]/g, '');
-    if (!name || pin.length < 4) return null;
-    return `${name}_${pin}`;
+    if (name && pin.length >= 4) return `${name}_${pin}`;
+    if (!saveData.deviceId) saveData.deviceId = 'd_' + Math.random().toString(36).slice(2, 10);
+    return saveData.deviceId;
   }
 
   function setCloudStatus(text) {
@@ -385,16 +425,32 @@ window.QUEST_FIREBASE_CONFIG = {
     if (!key) return;
     try {
       const db = await ensureFirebase();
-      await db.ref('profiles/' + key).set({
-        name: saveData.profileName || saveData.nickname || 'Player',
+      const displayName = saveData.profileName || saveData.nickname || 'Player';
+      const payload = {
+        name: displayName,
         coins: saveData.coins || 0,
         stars: saveData.stars || 0,
         totalQuestions: saveData.totalQuestions || 0,
+        questsCompleted: saveData.questsCompleted || 0,
+        bossesDefeated: saveData.bossesDefeated || 0,
+        achievements: saveData.achievements || {},
         highScores: saveData.highScores || {},
         unlockedLevels: saveData.unlockedLevels || {},
         updatedAt: Date.now()
+      };
+      await db.ref('profiles/' + key).set(payload);
+      await db.ref('leaderboard/' + key).set({
+        name: displayName,
+        stars: saveData.stars || 0,
+        coins: saveData.coins || 0,
+        bosses: saveData.bossesDefeated || 0,
+        quests: saveData.questsCompleted || 0,
+        badges: Object.keys(saveData.achievements || {}).length,
+        updatedAt: Date.now()
       });
-      setCloudStatus('Synced to cloud ✅');
+      const sm = document.getElementById('btnSaveModal');
+      if (sm) sm.textContent = '☁️ Saved';
+      setCloudStatus('Auto-synced ✅');
       if (showMsg) showToast('Cloud save synced!');
     } catch (e) {
       setCloudStatus('Offline (saved on device)');
@@ -450,8 +506,9 @@ window.QUEST_FIREBASE_CONFIG = {
       document.getElementById('onlineName').value = saveData.nickname;
     }
     if (getProfileKey()) {
+      const sm = document.getElementById('btnSaveModal'); if (sm) sm.textContent = '☁️ Saving…';
       clearTimeout(cloudSyncTimer);
-      cloudSyncTimer = setTimeout(() => { pushCloudSave(false); }, 600);
+      cloudSyncTimer = setTimeout(() => { pushCloudSave(false); }, 500);
     }
   }
 
@@ -464,6 +521,98 @@ window.QUEST_FIREBASE_CONFIG = {
     t._timer = setTimeout(() => { t.style.display = 'none'; }, 2400);
   }
 
+  const ACHIEVEMENTS = [
+    { id: 'first_quest', icon: '🌟', name: 'First Quest', desc: 'Complete your first 10-question quest', check: d => (d.questsCompleted || 0) >= 1 },
+    { id: 'five_quests', icon: '🔥', name: 'Quest Streak', desc: 'Complete 5 quests', check: d => (d.questsCompleted || 0) >= 5 },
+    { id: 'first_boss', icon: '👾', name: 'Boss Slayer', desc: 'Defeat your first Boss Level!', check: d => (d.bossesDefeated || 0) >= 1 },
+    { id: 'three_bosses', icon: '👑', name: 'Boss Champion', desc: 'Defeat 3 Boss Levels', check: d => (d.bossesDefeated || 0) >= 3 },
+    { id: 'rich_kid', icon: '💰', name: 'Coin Collector', desc: 'Earn 200 coins', check: d => (d.coins || 0) >= 200 },
+    { id: 'brain_box', icon: '🧠', name: 'Trivia Master', desc: 'Answer 50 questions', check: d => (d.totalQuestions || 0) >= 50 },
+    { id: 'upgrader', icon: '⚡', name: 'Level Up!', desc: 'Unlock a PRO or TURBO arcade game', check: d => Object.values(d.unlockedLevels || {}).some(v => v >= 2) },
+    { id: 'perfect_10', icon: '💯', name: 'Perfect 10', desc: 'Score 10/10 on a quest', check: d => !!(d.achievements && d.achievements.perfect_10) }
+  ];
+
+  function checkAchievements() {
+    if (!saveData.achievements) saveData.achievements = {};
+    let unlockedNew = [];
+    ACHIEVEMENTS.forEach(a => {
+      if (!saveData.achievements[a.id] && a.check(saveData)) {
+        saveData.achievements[a.id] = Date.now();
+        unlockedNew.push(a);
+      }
+    });
+    if (unlockedNew.length > 0) {
+      burstConfetti();
+      showToast(`🏅 Achievement: ${unlockedNew[0].icon} ${unlockedNew[0].name}!`);
+      persistSave();
+    }
+    updateHeader();
+  }
+
+  function isNextQuestBoss() {
+    const completed = saveData.questsCompleted || 0;
+    return completed > 0 && ((completed + 1) % 5 === 0);
+  }
+
+  function updateBossBanner() {
+    const completed = saveData.questsCompleted || 0;
+    const mod = completed % 5;
+    const isBoss = (mod === 4);
+    const textEl = document.getElementById('bossBannerText');
+    const barEl = document.getElementById('bossProgressBar');
+    const bossesEl = document.getElementById('statBosses');
+    const startBtn = document.getElementById('btnStartQuest');
+    if (bossesEl) bossesEl.textContent = saveData.bossesDefeated || 0;
+    if (barEl) barEl.style.width = `${isBoss ? 100 : (mod / 4) * 100}%`;
+    if (textEl) {
+      textEl.textContent = isBoss
+        ? '👾 BOSS LEVEL READY! Double coins & Boss Trophy!'
+        : `👾 Next Boss Battle in ${4 - mod} quest${(4 - mod) === 1 ? '' : 's'}! (${mod} / 4)`;
+    }
+    if (startBtn) {
+      startBtn.textContent = isBoss ? '⚔️ START BOSS QUEST! (+2x Coins)' : 'Start Random 10-Q Quest! ▶️';
+      startBtn.className = isBoss ? 'btn bad' : 'btn';
+    }
+  }
+
+  function renderAchievementsModal() {
+    const el = document.getElementById('achList');
+    if (!el) return;
+    const unlocked = saveData.achievements || {};
+    el.innerHTML = ACHIEVEMENTS.map(a => {
+      const done = !!unlocked[a.id];
+      return `<div class="player-item" style="opacity:${done ? 1 : 0.55}; border:${done ? '1px solid #facc15' : 'none'};">
+        <div><div>${a.icon} <strong>${a.name}</strong></div><div class="muted" style="font-size:0.78rem; margin:2px 0 0;">${a.desc}</div></div>
+        <span>${done ? '✅' : '🔒'}</span>
+      </div>`;
+    }).join('');
+  }
+
+  async function renderGlobalLeaderboard() {
+    const el = document.getElementById('globalLbList');
+    if (!el) return;
+    el.innerHTML = '<div class="muted">Loading friends leaderboard...</div>';
+    try {
+      const db = await ensureFirebase();
+      const snap = await db.ref('leaderboard').once('value');
+      const data = snap.val() || {};
+      const rows = Object.values(data).sort((a, b) => (b.stars || 0) - (a.stars || 0) || (b.coins || 0) - (a.coins || 0)).slice(0, 20);
+      if (rows.length === 0) {
+        el.innerHTML = '<div class="muted">No scores yet—finish a quest to claim #1!</div>';
+        return;
+      }
+      el.innerHTML = rows.map((p, i) => {
+        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
+        return `<div class="player-item">
+          <span>${medal} <strong>${p.name || 'Player'}</strong></span>
+          <span style="font-size:0.82rem;">⭐ ${p.stars || 0} • 🪙 ${p.coins || 0} • 👾 ${p.bosses || 0}</span>
+        </div>`;
+      }).join('');
+    } catch (e) {
+      el.innerHTML = '<div class="muted">Could not load leaderboard right now (check connection).</div>';
+    }
+  }
+
   function updateHeader() {
     const c = document.getElementById('statCoins');
     const s = document.getElementById('statStars');
@@ -472,6 +621,9 @@ window.QUEST_FIREBASE_CONFIG = {
     if (c) c.textContent = saveData.coins || 0;
     if (s) s.textContent = saveData.stars || 0;
     if (q) q.textContent = saveData.totalQuestions || 0;
+    const ac = document.getElementById('statAchCount');
+    if (ac) ac.textContent = Object.keys(saveData.achievements || {}).length;
+    updateBossBanner();
     if (b) b.textContent = saveData.sound ? '🔊' : '🔇';
   }
 
@@ -724,6 +876,7 @@ window.QUEST_FIREBASE_CONFIG = {
   let answered = false;
   let p2Turn = 0; // 0 = P1, 1 = P2
   let pScores = [0, 0];
+  let activeIsBoss = false;
 
   // Online Firebase state
   let fbReady = false;
@@ -919,6 +1072,7 @@ window.QUEST_FIREBASE_CONFIG = {
       currentQuestions = buildSyncedQuestionSet(qMode, topic, Math.floor(Math.random() * 1e9));
     }
     qIndex = 0; quizScore = 0; answered = false;
+    activeIsBoss = !fromOnline && isNextQuestBoss();
     if (playMode === 'local2p' && !fromOnline) { p2Turn = 0; pScores = [0, 0]; }
     renderQuestion();
     showScreen('screenQuiz');
@@ -927,7 +1081,7 @@ window.QUEST_FIREBASE_CONFIG = {
   function renderQuestion() {
     const q = currentQuestions[qIndex];
     answered = false;
-    document.getElementById('quizBadge').textContent = `Question ${qIndex + 1} / 10`;
+    document.getElementById('quizBadge').textContent = activeIsBoss ? `👾 BOSS Q${qIndex + 1} / 10` : `Question ${qIndex + 1} / 10`;
     document.getElementById('quizProgress').style.width = `${((qIndex) / 10) * 100}%`;
     document.getElementById('quizCategory').textContent = q.c;
     document.getElementById('quizQuestion').textContent = q.q;
@@ -1000,14 +1154,30 @@ window.QUEST_FIREBASE_CONFIG = {
       let bonus = 0;
       if (quizScore === 10) bonus = 25;
       else if (quizScore >= 7) bonus = 10;
+      saveData.questsCompleted = (saveData.questsCompleted || 0) + 1;
+      let bossMsg = '';
+      if (quizScore === 10) {
+        if (!saveData.achievements) saveData.achievements = {};
+        saveData.achievements.perfect_10 = Date.now();
+      }
+      if (activeIsBoss) {
+        if (quizScore >= 6) {
+          saveData.bossesDefeated = (saveData.bossesDefeated || 0) + 1;
+          bonus = (bonus + 40) * 2;
+          bossMsg = ' 👾 BOSS DEFEATED! (2x Bonus!)';
+        } else {
+          bossMsg = ' 👾 Boss escaped (need 6/10 to win)—try again!';
+        }
+      }
       saveData.coins = (saveData.coins || 0) + bonus;
-      saveData.stars = (saveData.stars || 0) + Math.floor(quizScore / 3);
+      saveData.stars = (saveData.stars || 0) + Math.floor(quizScore / 3) + (activeIsBoss && quizScore >= 6 ? 2 : 0);
       persistSave();
+      checkAchievements();
       burstConfetti();
 
       const banner = document.getElementById('resultBanner');
       banner.style.display = 'block';
-      document.getElementById('resultTitle').textContent = `Quest Complete! ${quizScore}/10`;
+      document.getElementById('resultTitle').textContent = (activeIsBoss ? '👾 Boss Quest Complete! ' : 'Quest Complete! ') + `${quizScore}/10${bossMsg}`;
       if (playMode === 'local2p') {
         const n1 = document.getElementById('p1Name').value || 'P1';
         const n2 = document.getElementById('p2Name').value || 'P2';
@@ -1068,6 +1238,7 @@ window.QUEST_FIREBASE_CONFIG = {
           saveData.unlockedLevels[gid] = lvl;
           selectedLvl[gid] = lvl;
           persistSave();
+          checkAchievements();
           burstConfetti();
           showToast(`Unlocked Level ${lvl}!`);
           renderArcadeShop();
@@ -1100,6 +1271,7 @@ window.QUEST_FIREBASE_CONFIG = {
     if (!saveData.highScores) saveData.highScores = {};
     if (score > (saveData.highScores[gid] || 0)) saveData.highScores[gid] = score;
     persistSave();
+    checkAchievements();
     if (roomRef) { try { roomRef.child('players/' + playerId).update({ arcade: score }); } catch (e) {} }
     showToast(`Game Over! Score ${score} • +${reward}🪙`);
     document.getElementById('btnReplayGame').style.display = 'inline-flex';
@@ -1384,6 +1556,20 @@ window.QUEST_FIREBASE_CONFIG = {
     bindHold('tcLeft', 'ArrowLeft');
     bindHold('tcRight', 'ArrowRight');
     bindHold('tcAction', 'action');
+
+    // Leaderboard & Achievements modals
+    document.getElementById('btnLeaderboard').onclick = () => {
+      renderGlobalLeaderboard();
+      document.getElementById('lbModal').classList.add('active');
+    };
+    document.getElementById('btnRefreshLb').onclick = renderGlobalLeaderboard;
+    document.getElementById('btnCloseLbModal').onclick = () => document.getElementById('lbModal').classList.remove('active');
+
+    document.getElementById('btnAchievements').onclick = () => {
+      renderAchievementsModal();
+      document.getElementById('achModal').classList.add('active');
+    };
+    document.getElementById('btnCloseAchModal').onclick = () => document.getElementById('achModal').classList.remove('active');
 
     // Auto Cloud Profile modal
     if (getProfileKey()) {
