@@ -1,618 +1,1277 @@
-<!-- ... existing code ... -->
-    .save-modal-backdrop.show {
-      display: flex;
-      pointer-events: auto;
-    }
-    .online-box {
-      background: #ffffff;
-      border: 2px solid #bfdbfe;
-      border-radius: 16px;
-      padding: 12px;
-      margin-top: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .online-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .online-code-input {
-      flex: 1;
-      min-width: 130px;
-      text-transform: uppercase;
-      letter-spacing: 3px;
-      font-weight: 900;
-      text-align: center;
-      font-size: 1.1rem;
-    }
-    .room-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: #1e1b4b;
-      color: #fde047;
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-weight: 900;
-      letter-spacing: 2px;
-      font-size: 0.95rem;
-    }
-    .lobby-players { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
-    .lobby-card {
-      background: #f8fafc;
-      border: 2px solid #cbd5e1;
-      border-radius: 12px;
-      padding: 9px 11px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-weight: 800;
-      font-size: 0.85rem;
-    }
-    .lobby-card.ready { border-color: #10b981; background: #ecfdf5; }
-    .online-status-line { font-size: 0.78rem; font-weight: 800; color: #475569; }
-    .save-modal {
-<!-- ... existing code ... -->
-      <div class="setup-panel online-style" id="panelOnline">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-          <div style="font-weight:900;color:#1e1b4b;font-size:0.9rem;">🌐 Firebase Realtime Online Rooms</div>
-          <button type="button" class="save-pill-btn" id="btnOpenFirebaseModal" style="background:#4f46e5;border-color:#312e81;color:#fff;">⚙️ Firebase Setup</button>
-        </div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Quest &amp; Play! - Trivia &amp; Arcade</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card-2: #273549;
+    --accent: #38bdf8;
+    --accent-2: #a855f7;
+    --good: #22c55e;
+    --bad: #ef4444;
+    --gold: #facc15;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: radial-gradient(circle at top, #1e293b 0%, #0f172a 65%);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  #confettiCanvas {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 9999;
+  }
+  header {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(15, 23, 42, 0.92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    padding: 10px 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .brand { font-weight: 900; font-size: 1.15rem; letter-spacing: 0.3px; display: flex; align-items: center; gap: 8px; }
+  .brand span { background: linear-gradient(90deg, #38bdf8, #a855f7); -webkit-background-clip: text; color: transparent; }
+  .stats { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.85rem; }
+  .pill {
+    background: var(--card); border: 1px solid rgba(255,255,255,0.1);
+    padding: 5px 10px; border-radius: 999px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .pill.gold { color: var(--gold); }
+  .icon-btn {
+    background: var(--card); color: var(--text); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 10px; padding: 6px 10px; font-weight: 700; cursor: pointer; font-size: 0.85rem;
+  }
+  .icon-btn:active { transform: scale(0.96); }
+  main { max-width: 920px; margin: 0 auto; padding: 16px; }
+  .screen { display: none; animation: fadeIn 0.2s ease; }
+  .screen.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .card {
+    background: var(--card); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: var(--radius); padding: 18px; margin-bottom: 16px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+  }
+  h1, h2, h3 { margin: 0 0 10px 0; }
+  p.muted { color: var(--muted); margin: 4px 0 12px; font-size: 0.92rem; }
+  .mode-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .mode-tab {
+    background: var(--card-2); color: var(--text); border: 2px solid transparent;
+    border-radius: 12px; padding: 10px 8px; font-weight: 800; cursor: pointer; font-size: 0.85rem; text-align: center;
+  }
+  .mode-tab.active { border-color: var(--accent); background: rgba(56,189,248,0.16); color: #e0f2fe; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .btn {
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    color: white; border: none; border-radius: 12px; padding: 12px 18px;
+    font-weight: 800; font-size: 0.95rem; cursor: pointer; transition: transform 0.1s;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn.secondary { background: var(--card-2); border: 1px solid rgba(255,255,255,0.14); }
+  .btn.good { background: linear-gradient(135deg, #22c55e, #16a34a); }
+  .btn.gold { background: linear-gradient(135deg, #f59e0b, #d97706); color: #0f172a; }
+  .btn.bad { background: linear-gradient(135deg, #ef4444, #dc2626); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  input[type="text"], textarea, select {
+    background: #0f172a; color: var(--text); border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 10px; padding: 10px 12px; font-size: 0.95rem; font-family: inherit;
+  }
+  .chip-grid { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+  .chip {
+    background: var(--card-2); border: 2px solid transparent; color: var(--text);
+    padding: 8px 12px; border-radius: 999px; font-weight: 700; font-size: 0.85rem; cursor: pointer;
+  }
+  .chip.active { border-color: var(--accent-2); background: rgba(168,85,247,0.2); }
+  .progress-wrap { height: 10px; background: #0f172a; border-radius: 999px; overflow: hidden; margin: 10px 0 14px; }
+  .progress-bar { height: 100%; background: linear-gradient(90deg, #38bdf8, #a855f7); width: 0%; transition: width 0.25s; }
+  .options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  @media (max-width: 600px) { .options { grid-template-columns: 1fr; } .mode-tabs { grid-template-columns: 1fr; } }
+  .opt-btn {
+    background: var(--card-2); color: var(--text); border: 2px solid rgba(255,255,255,0.1);
+    border-radius: 12px; padding: 14px; font-size: 1rem; font-weight: 700; text-align: left; cursor: pointer;
+  }
+  .opt-btn.correct { background: rgba(34,197,94,0.25); border-color: var(--good); }
+  .opt-btn.wrong { background: rgba(239,68,68,0.25); border-color: var(--bad); }
+  .feedback { margin-top: 12px; padding: 12px; border-radius: 12px; background: #0f172a; border-left: 4px solid var(--accent); font-size: 0.92rem; }
+  .games-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .game-card {
+    background: var(--card-2); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .lvl-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .lvl-btn {
+    flex: 1; min-width: 64px; padding: 6px 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.14);
+    background: #0f172a; color: var(--text); font-size: 0.76rem; font-weight: 800; cursor: pointer;
+  }
+  .lvl-btn.selected { border-color: var(--gold); background: rgba(250,204,21,0.18); color: var(--gold); }
+  .lvl-btn.locked { opacity: 0.78; }
+  canvas#gameCanvas {
+    width: 100%; max-width: 640px; height: auto; aspect-ratio: 4/3;
+    background: #020617; border-radius: 14px; border: 2px solid rgba(56,189,248,0.35);
+    display: block; margin: 0 auto; touch-action: none;
+  }
+  .touch-controls { display: flex; justify-content: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+  .touch-btn {
+    width: 64px; height: 56px; border-radius: 14px; background: var(--card-2);
+    border: 2px solid rgba(255,255,255,0.18); color: var(--text); font-size: 1.4rem; font-weight: 900;
+    cursor: pointer; user-select: none;
+  }
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(2,6,23,0.78); z-index: 100;
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-backdrop.active { display: flex; }
+  .modal { background: var(--card); border: 1px solid rgba(255,255,255,0.14); border-radius: 16px; max-width: 520px; width: 100%; padding: 20px; max-height: 90vh; overflow-y: auto; }
+  .room-code { font-size: 2rem; font-weight: 900; letter-spacing: 6px; color: var(--gold); background: #0f172a; padding: 8px 18px; border-radius: 12px; display: inline-block; }
+  .player-list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+  .player-item { display: flex; justify-content: space-between; align-items: center; background: #0f172a; padding: 10px 12px; border-radius: 10px; font-weight: 700; }
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: #1e293b; color: #f8fafc; border: 1px solid var(--accent);
+    padding: 10px 16px; border-radius: 999px; font-weight: 700; font-size: 0.9rem;
+    z-index: 200; display: none; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+</style>
+</head>
+<body>
+<canvas id="confettiCanvas"></canvas>
 
-        <div class="p-setup-grid" style="margin-bottom:8px;">
-          <div class="p-card">
-            <label>Your Name</label>
-            <input type="text" class="text-input" id="onlineName" value="Josh" maxlength="12" />
-            <div class="avatar-row" id="onlineAvatars"></div>
-          </div>
-          <div class="p-card">
-            <label>Room Code (4 Letters)</label>
-            <div class="online-row">
-              <input type="text" class="text-input online-code-input" id="onlineRoomCode" placeholder="STAR" maxlength="4" />
-              <button type="button" class="btn-chunky btn-green" id="btnJoinRoom" style="width:auto;padding:10px 14px;font-size:0.84rem;">Join</button>
-            </div>
-            <button type="button" class="btn-chunky btn-purple" id="btnCreateRoom" style="padding:10px 12px;font-size:0.84rem;">✨ Create Online Room</button>
-          </div>
-        </div>
-
-        <div class="online-box" id="onlineLobbyBox" style="display:none;">
-          <div class="online-row" style="justify-content:space-between;">
-            <div class="room-badge">ROOM: <span id="lobbyCodeText">----</span></div>
-            <div class="online-row" style="gap:6px;">
-              <button type="button" class="save-pill-btn" id="btnToggleReady" style="background:#10b981;border-color:#047857;color:#fff;">✅ Ready</button>
-              <button type="button" class="save-pill-btn" id="btnLeaveRoom" style="background:#ef4444;border-color:#b91c1c;color:#fff;">Leave</button>
-            </div>
-          </div>
-          <div class="lobby-players" id="lobbyPlayersList"></div>
-          <button type="button" class="btn-chunky btn-gold" id="btnHostStartRoom" style="display:none;">🚀 Host: Start Synced 10-Q Quest!</button>
-        </div>
-
-        <div class="online-status-line" id="onlineStatusLine">Paste Firebase config in Settings or code to enable online rooms.</div>
-      </div>
-
-      <button type="button" class="btn-chunky btn-gold" id="btnStartMixed">
-<!-- ... existing code ... -->
-  <!-- Save Code Backup & Restore Modal -->
-  <div class="save-modal-backdrop" id="saveModalBackdrop" aria-hidden="true">
-<!-- ... existing code ... -->
+<header>
+  <div class="brand">🚀 <span>Quest &amp; Play!</span></div>
+  <div class="stats">
+    <span class="pill gold">🪙 <span id="statCoins">0</span></span>
+    <span class="pill">⭐ <span id="statStars">0</span></span>
+    <span class="pill">♾️ <span id="statTotalQ">0</span></span>
+    <button class="icon-btn" id="btnSaveModal" type="button">💾 Save</button>
+    <button class="icon-btn" id="btnSound" type="button">🔊</button>
   </div>
+</header>
 
-  <!-- Firebase Config Setup Modal -->
-  <div class="save-modal-backdrop" id="firebaseModalBackdrop" aria-hidden="true">
-    <div class="save-modal" role="dialog" aria-modal="true" aria-labelledby="firebaseModalTitle">
-      <div class="save-modal-head">
-        <h2 id="firebaseModalTitle">🔥 Firebase Realtime Setup</h2>
-        <button type="button" class="save-close-btn" id="btnCloseFirebaseModal" title="Close">✕</button>
+<main>
+  <!-- HOME SCREEN -->
+  <section id="screenHome" class="screen active">
+    <div class="card">
+      <h1>Ready for a Quest?</h1>
+      <p class="muted">Answer 10 random questions, earn coins, and unlock harder levels across all 10 arcade games.</p>
+      <div class="mode-tabs">
+        <button class="mode-tab active" data-playmode="solo" type="button">👤 1 Player</button>
+        <button class="mode-tab" data-playmode="local2p" type="button">👥 2 Players (Same Device)</button>
+        <button class="mode-tab" data-playmode="online" type="button">🌐 Online Room</button>
       </div>
-      <div class="save-section">
-        <h3>Paste Web Config JSON or Object</h3>
-        <p>From Firebase Console → Project Settings → Web App. Saved in this browser's <code>localStorage</code> (or set <code>window.QUEST_FIREBASE_CONFIG</code> in code).</p>
-        <textarea class="save-textarea" id="firebaseConfigInput" style="min-height:125px;" placeholder='{"apiKey":"...","authDomain":"...","databaseURL":"https://YOUR-PROJECT.firebaseio.com","projectId":"..."}'></textarea>
-        <div class="online-row">
-          <button type="button" class="btn-chunky btn-green" id="btnSaveFirebaseConfig">💾 Save &amp; Connect</button>
-          <button type="button" class="btn-chunky btn-slate" id="btnClearFirebaseConfig">🗑️ Clear</button>
+
+      <div id="local2pBox" style="display:none; margin-bottom:14px;">
+        <div class="row">
+          <input id="p1Name" type="text" value="Player 1" placeholder="Player 1 name" style="flex:1;" />
+          <input id="p2Name" type="text" value="Player 2" placeholder="Player 2 name" style="flex:1;" />
         </div>
-        <div class="save-feedback" id="firebaseFeedback"></div>
+      </div>
+
+      <div id="onlineBox" style="display:none; margin-bottom:14px;">
+        <div class="row" style="margin-bottom:10px;">
+          <input id="onlineName" type="text" value="Josh" placeholder="Your nickname" style="flex:1;" />
+          <button class="btn secondary" id="btnOpenFbModal" type="button">⚙️ Firebase Setup</button>
+        </div>
+        <div class="row">
+          <button class="btn good" id="btnCreateRoom" type="button">Create Online Room</button>
+          <input id="joinCodeInput" type="text" maxlength="4" placeholder="CODE" style="width:100px; text-transform:uppercase; text-align:center; font-weight:900; letter-spacing:2px;" />
+          <button class="btn" id="btnJoinRoom" type="button">Join Room</button>
+        </div>
+        <p class="muted" id="onlineStatus" style="margin-top:8px;">Firebase Realtime Database connected.</p>
+      </div>
+
+      <h3>Question Mode</h3>
+      <div class="chip-grid" id="qModeChips">
+        <button class="chip active" data-qmode="mix" type="button">♾️ Infinite Mix (Trivia + Endless)</button>
+        <button class="chip" data-qmode="procedural" type="button">🧠 Endless Brain Boost</button>
+        <button class="chip" data-qmode="classic" type="button">📚 Classic 100 Trivia</button>
+      </div>
+
+      <h3>Topic</h3>
+      <div class="chip-grid" id="topicChips">
+        <button class="chip active" data-topic="All" type="button">🎲 All Topics</button>
+        <button class="chip" data-topic="Space & Science" type="button">🚀 Space &amp; Science</button>
+        <button class="chip" data-topic="Animals & Nature" type="button">🦁 Animals &amp; Nature</button>
+        <button class="chip" data-topic="Gaming & Tech" type="button">🎮 Gaming &amp; Tech</button>
+        <button class="chip" data-topic="Math Challenge" type="button">➕ Math Challenge</button>
+        <button class="chip" data-topic="World & Sports" type="button">🌍 World &amp; Sports</button>
+        <button class="chip" data-topic="History & Inventions" type="button">🏛️ History &amp; Inventions</button>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <button class="btn" id="btnStartQuest" type="button" style="flex:1; padding:14px;">Start Random 10-Q Quest! ▶️</button>
+        <button class="btn secondary" id="btnGoArcade" type="button">🕹️ Arcade Shop</button>
       </div>
     </div>
+  </section>
+
+  <!-- ONLINE LOBBY SCREEN -->
+  <section id="screenLobby" class="screen">
+    <div class="card" style="text-align:center;">
+      <h2>Online Room Lobby</h2>
+      <p class="muted">Share this 4-letter code with a friend on another device:</p>
+      <div class="room-code" id="lobbyRoomCode">----</div>
+      <div class="player-list" id="lobbyPlayers"></div>
+      <div class="row" style="justify-content:center; margin-top:12px;">
+        <button class="btn gold" id="btnToggleReady" type="button">Toggle Ready ✅</button>
+        <button class="btn good" id="btnHostStart" type="button" style="display:none;">Start Match! 🚀</button>
+        <button class="btn bad" id="btnLeaveRoom" type="button">Leave Room</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- QUIZ SCREEN -->
+  <section id="screenQuiz" class="screen">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <strong id="quizBadge">Question 1 / 10</strong>
+        <span class="pill" id="quizTurnPill" style="display:none;">Player 1's Turn</span>
+        <span class="pill gold">Score: <span id="quizScore">0</span></span>
+      </div>
+      <div class="progress-wrap"><div class="progress-bar" id="quizProgress"></div></div>
+      <div class="muted" id="quizCategory">Topic</div>
+      <h2 id="quizQuestion">Loading...</h2>
+      <div class="options" id="quizOptions"></div>
+      <div class="feedback" id="quizFeedback" style="display:none;"></div>
+      <div class="row" style="margin-top:14px; justify-content:space-between;">
+        <button class="btn secondary" id="btnQuitQuiz" type="button">Quit</button>
+        <button class="btn good" id="btnNextQ" type="button" style="display:none;">Next Question ➡️</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RESULTS / ARCADE SCREEN -->
+  <section id="screenArcade" class="screen">
+    <div class="card" id="resultBanner" style="display:none;">
+      <h2 id="resultTitle">Quest Complete!</h2>
+      <p id="resultSummary" class="muted"></p>
+      <div id="onlineLeaderboard" style="margin-top:10px;"></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+        <div>
+          <h2>🕹️ Arcade Reward Shop</h2>
+          <p class="muted" style="margin:0;">Lv 1 Free • Lv 2 PRO (150🪙, 1.5x coins) • Lv 3 TURBO (350🪙, 2x coins)</p>
+        </div>
+        <button class="btn secondary" id="btnBackHome" type="button">🏠 Home</button>
+      </div>
+      <div class="games-grid" id="gamesGrid"></div>
+    </div>
+  </section>
+
+  <!-- GAME PLAY SCREEN -->
+  <section id="screenGame" class="screen">
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+        <h3 id="activeGameTitle" style="margin:0;">Game</h3>
+        <div class="row">
+          <span class="pill">Lv <span id="activeGameLvl">1</span></span>
+          <span class="pill gold">Score: <span id="activeGameScore">0</span></span>
+          <span class="pill" id="activeGameTimePill">Time: <span id="activeGameTime">30</span>s</span>
+        </div>
+      </div>
+      <canvas id="gameCanvas" width="640" height="480"></canvas>
+      <div class="touch-controls" id="touchControls">
+        <button class="touch-btn" id="tcLeft" type="button">◀</button>
+        <button class="touch-btn" id="tcAction" type="button">⚡</button>
+        <button class="touch-btn" id="tcRight" type="button">▶</button>
+      </div>
+      <div class="row" style="justify-content:center; margin-top:14px;">
+        <button class="btn secondary" id="btnExitGame" type="button">⬅️ Back to Arcade</button>
+        <button class="btn good" id="btnReplayGame" type="button" style="display:none;">Play Again ↻</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- SAVE / BACKUP MODAL -->
+<div class="modal-backdrop" id="saveModal">
+  <div class="modal">
+    <h2>💾 Backup &amp; Restore Save</h2>
+    <p class="muted">Copy this code to keep your coins, stars, high scores, and unlocked levels safe across updates or devices.</p>
+    <textarea id="exportCodeBox" rows="3" readonly style="width:100%; font-family:monospace; font-size:0.8rem;"></textarea>
+    <div class="row" style="margin:8px 0 16px;">
+      <button class="btn gold" id="btnCopySave" type="button">Copy Save Code</button>
+    </div>
+    <h3>Restore from Code</h3>
+    <textarea id="importCodeBox" rows="3" placeholder="Paste QP1:... code here" style="width:100%; font-family:monospace; font-size:0.8rem;"></textarea>
+    <div class="row" style="margin-top:10px; justify-content:space-between;">
+      <button class="btn good" id="btnImportSave" type="button">Import Save</button>
+      <button class="btn secondary" id="btnCloseSaveModal" type="button">Close</button>
+    </div>
   </div>
+</div>
 
-  <div class="app-container">
-<!-- ... existing code ... -->
-  <script>
-    // Prominent config placeholder for GitHub Pages / parent setup:
-    // Example:
-    // window.QUEST_FIREBASE_CONFIG = {
-    //   apiKey: "AIza...",
-    //   authDomain: "your-app.firebaseapp.com",
-    //   databaseURL: "https://your-app-default-rtdb.firebaseio.com",
-    //   projectId: "your-app",
-    //   appId: "1:123:web:abc"
-    // };
-    window.QUEST_FIREBASE_CONFIG = window.QUEST_FIREBASE_CONFIG || null;
+<!-- FIREBASE SETUP MODAL -->
+<div class="modal-backdrop" id="fbModal">
+  <div class="modal">
+    <h2>⚙️ Firebase Setup</h2>
+    <p class="muted">Pre-configured with your Quest &amp; Play database! You can override the config JSON here if needed.</p>
+    <textarea id="fbConfigInput" rows="7" style="width:100%; font-family:monospace; font-size:0.8rem;"></textarea>
+    <div class="row" style="margin-top:10px; justify-content:space-between;">
+      <button class="btn good" id="btnSaveFbConfig" type="button">Save Config</button>
+      <button class="btn secondary" id="btnCloseFbModal" type="button">Close</button>
+    </div>
+  </div>
+</div>
 
-    (function () {
-      'use strict';
+<div class="toast" id="toast"></div>
 
-      /* ============================================================
-         1. SAFE STORAGE & HELPERS
-      ============================================================ */
-      const STORAGE_KEY = 'questAndPlay_v6_clean';
-      const FB_STORAGE_KEY = 'questAndPlay_firebase_config_v1';
-      const defaultSave = {
-<!-- ... existing code ... -->
-      function buildQuestionSet(topicId) {
-        const mode = saveData.playMode || 'infinite_mix';
-        if (mode === 'classic_100') return shuffle(drawFromTriviaDeck(topicId, 10));
-        if (mode === 'endless_only') return Array.from({ length: 10 }, () => generateInfiniteQuestion(topicId));
-        return shuffle(drawFromTriviaDeck(topicId, 5).concat(Array.from({ length: 5 }, () => generateInfiniteQuestion(topicId))));
+<script>
+// === PRE-WIRED FIREBASE CONFIG FOR QUEST & PLAY ===
+window.QUEST_FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCdYYp6PLqD_Aee2ISBBmp5CwmO1nJS8aw",
+  authDomain: "quest-and.firebaseapp.com",
+  databaseURL: "https://quest-and-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "quest-and",
+  storageBucket: "quest-and.firebasestorage.app",
+  messagingSenderId: "156183051542",
+  appId: "1:156183051542:web:3d74983a7c78784cbf2437",
+  measurementId: "G-QF304KWKJG"
+};
+
+(function() {
+  'use strict';
+
+  const STORAGE_KEY = 'quest_and_play_v1';
+  const FB_KEY = 'quest_and_play_fb_config';
+
+  const DEFAULT_SAVE = {
+    version: 1,
+    coins: 0,
+    stars: 0,
+    totalQuestions: 0,
+    sound: true,
+    highScores: {},
+    unlockedLevels: {},
+    seenQuestions: []
+  };
+
+  let saveData = Object.assign({}, DEFAULT_SAVE);
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) saveData = Object.assign({}, DEFAULT_SAVE, JSON.parse(raw));
+  } catch (e) {}
+
+  function persistSave() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (e) {}
+    updateHeader();
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.style.display = 'block';
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => { t.style.display = 'none'; }, 2400);
+  }
+
+  function updateHeader() {
+    const c = document.getElementById('statCoins');
+    const s = document.getElementById('statStars');
+    const q = document.getElementById('statTotalQ');
+    const b = document.getElementById('btnSound');
+    if (c) c.textContent = saveData.coins || 0;
+    if (s) s.textContent = saveData.stars || 0;
+    if (q) q.textContent = saveData.totalQuestions || 0;
+    if (b) b.textContent = saveData.sound ? '🔊' : '🔇';
+  }
+
+  // Audio
+  let audioCtx = null;
+  function beep(freq, dur, type) {
+    if (!saveData.sound) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type || 'sine';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    } catch (e) {}
+  }
+
+  // Confetti
+  function burstConfetti() {
+    const cv = document.getElementById('confettiCanvas');
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    cv.width = window.innerWidth; cv.height = window.innerHeight;
+    const parts = Array.from({length: 70}, () => ({
+      x: cv.width / 2, y: cv.height / 3,
+      vx: (Math.random() - 0.5) * 14, vy: -Math.random() * 12 - 2,
+      c: ['#38bdf8','#a855f7','#facc15','#22c55e','#f472b6'][Math.floor(Math.random()*5)],
+      s: 4 + Math.random() * 6
+    }));
+    let frame = 0;
+    function step() {
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      parts.forEach(p => {
+        p.x += p.vx; p.y += p.vy; p.vy += 0.35;
+        ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, p.s, p.s);
+      });
+      if (++frame < 70) requestAnimationFrame(step);
+      else ctx.clearRect(0, 0, cv.width, cv.height);
+    }
+    step();
+  }
+
+  // 100 Handcrafted Kid-Friendly Trivia Questions
+  const TRIVIA_BANK = [
+    // Space & Science (17)
+    {c:"Space & Science",q:"Which planet is known as the Red Planet?",o:["Mars","Venus","Jupiter","Mercury"],a:0,f:"Mars looks red because of iron oxide (rust) in its soil."},
+    {c:"Space & Science",q:"What is the biggest planet in our Solar System?",o:["Jupiter","Saturn","Neptune","Earth"],a:0,f:"Jupiter is so big that over 1,300 Earths could fit inside it!"},
+    {c:"Space & Science",q:"What gas do plants breathe IN?",o:["Carbon dioxide","Oxygen","Helium","Neon"],a:0,f:"Plants take in carbon dioxide and release oxygen."},
+    {c:"Space & Science",q:"How many planets are in our Solar System?",o:["8","7","9","10"],a:0,f:"There are 8 planets; Pluto is classified as a dwarf planet."},
+    {c:"Space & Science",q:"What is the closest star to Earth?",o:["The Sun","Polaris","Sirius","Mars"],a:0,f:"The Sun is a medium-sized yellow dwarf star."},
+    {c:"Space & Science",q:"Which planet has the most famous rings?",o:["Saturn","Mars","Earth","Venus"],a:0,f:"Saturn's rings are made of ice and rock chunks."},
+    {c:"Space & Science",q:"What turns water from liquid into gas?",o:["Evaporation","Freezing","Melting","Gravity"],a:0,f:"Heat causes evaporation, turning water into vapour."},
+    {c:"Space & Science",q:"Which part of a plant makes food using sunlight?",o:["Leaves","Roots","Bark","Petals"],a:0,f:"Leaves use chlorophyll for photosynthesis."},
+    {c:"Space & Science",q:"What force pulls everything toward Earth?",o:["Gravity","Magnetism","Friction","Static"],a:0,f:"Gravity keeps us on the ground and the Moon in orbit."},
+    {c:"Space & Science",q:"What is the hottest planet in our Solar System?",o:["Venus","Mercury","Mars","Jupiter"],a:0,f:"Venus's thick atmosphere traps heat like a greenhouse."},
+    {c:"Space & Science",q:"Which blood cells help fight off germs?",o:["White blood cells","Red blood cells","Yellow cells","Bone cells"],a:0,f:"White blood cells are part of your immune system."},
+    {c:"Space & Science",q:"What is the chemical symbol for water?",o:["H2O","CO2","O2","NaCl"],a:0,f:"Two hydrogen atoms bonded to one oxygen atom."},
+    {c:"Space & Science",q:"How long does Earth take to orbit the Sun once?",o:["365 days","24 hours","30 days","100 days"],a:0,f:"One full orbit equals one year."},
+    {c:"Space & Science",q:"What do we call a baby star forming in space?",o:["Protostar","Asteroid","Comet","Pulsar"],a:0,f:"Stars are born inside giant clouds of dust called nebulae."},
+    {c:"Space & Science",q:"Which tool makes tiny things look bigger?",o:["Microscope","Telescope","Compass","Thermometer"],a:0,f:"Microscopes let scientists see cells and bacteria."},
+    {c:"Space & Science",q:"What protects Earth from harmful sun rays?",o:["Ozone layer","Clouds only","Moonlight","Tornadoes"],a:0,f:"The ozone layer sits high in the stratosphere."},
+    {c:"Space & Science",q:"What do bees collect from flowers to make honey?",o:["Nectar","Sand","Dew","Leaves"],a:0,f:"Bees turn flower nectar into honey inside the hive."},
+
+    // Animals & Nature (17)
+    {c:"Animals & Nature",q:"What is the fastest land animal?",o:["Cheetah","Lion","Horse","Greyhound"],a:0,f:"Cheetahs can sprint up to 70 mph in short bursts."},
+    {c:"Animals & Nature",q:"Which mammal is able to fly?",o:["Bat","Flying squirrel","Penguin","Ostrich"],a:0,f:"Bats are the only mammals capable of true sustained flight."},
+    {c:"Animals & Nature",q:"How many legs does a spider have?",o:["8","6","10","12"],a:0,f:"Spiders are arachnids, not insects."},
+    {c:"Animals & Nature",q:"What is the largest animal ever to live on Earth?",o:["Blue whale","T-Rex","Elephant","Megalodon"],a:0,f:"Blue whales can grow longer than 30 metres."},
+    {c:"Animals & Nature",q:"Which bird is famous for not being able to fly and loving ice?",o:["Penguin","Eagle","Parrot","Hawk"],a:0,f:"Penguins use their wings as flippers to swim fast."},
+    {c:"Animals & Nature",q:"What is a group of lions called?",o:["Pride","Pack","Herd","Flock"],a:0,f:"A pride usually has a few males and many females and cubs."},
+    {c:"Animals & Nature",q:"Which animal has a long neck to reach high tree leaves?",o:["Giraffe","Zebra","Rhino","Hippo"],a:0,f:"A giraffe's tongue can be nearly half a metre long."},
+    {c:"Animals & Nature",q:"What do you call animals that only eat plants?",o:["Herbivores","Carnivores","Omnivores","Predators"],a:0,f:"Herbivores include cows, rabbits, and elephants."},
+    {c:"Animals & Nature",q:"How many hearts does an octopus have?",o:["3","1","2","4"],a:0,f:"Two pump blood to the gills, one to the body."},
+    {c:"Animals & Nature",q:"Which insect transforms from a caterpillar?",o:["Butterfly","Ant","Beetle","Ladybird"],a:0,f:"This change is called metamorphosis."},
+    {c:"Animals & Nature",q:"Which shark is the largest living fish?",o:["Whale shark","Great white","Hammerhead","Tiger shark"],a:0,f:"Whale sharks are gentle filter-feeders."},
+    {c:"Animals & Nature",q:"What do camels store in their humps?",o:["Fat","Water","Sand","Bones"],a:0,f:"Fat gives them energy when food is scarce."},
+    {c:"Animals & Nature",q:"Which animal sleeps hanging upside down?",o:["Bat","Koala","Panda","Fox"],a:0,f:"Special tendons lock a bat's claws while it sleeps."},
+    {c:"Animals & Nature",q:"What colour is a polar bear's skin under its fur?",o:["Black","White","Pink","Yellow"],a:0,f:"Black skin helps absorb warmth from sunlight."},
+    {c:"Animals & Nature",q:"Which sea creature can regrow a lost arm?",o:["Starfish","Dolphin","Seal","Tuna"],a:0,f:"Some starfish can regrow an entire arm over months."},
+    {c:"Animals & Nature",q:"What is the tallest type of grass?",o:["Bamboo","Wheat","Corn","Reed"],a:0,f:"Some bamboo grows nearly a metre in a single day."},
+    {c:"Animals & Nature",q:"Which animal is known as the 'Ship of the Desert'?",o:["Camel","Horse","Llama","Donkey"],a:0,f:"Camels can go long periods without drinking."},
+
+    // Gaming & Tech (17)
+    {c:"Gaming & Tech",q:"What is the name of the green exploding mob in Minecraft?",o:["Creeper","Zombie","Enderman","Slime"],a:0,f:"Creepers were actually created by a coding accident!"},
+    {c:"Gaming & Tech",q:"Which red-hat plumber is Nintendo's mascot?",o:["Mario","Sonic","Link","Kirby"],a:0,f:"Mario first appeared in Donkey Kong in 1981."},
+    {c:"Gaming & Tech",q:"What does 'CPU' stand for in a computer?",o:["Central Processing Unit","Cool Power Utility","Computer Play Unit","Code Print User"],a:0,f:"The CPU is often called the brain of a computer."},
+    {c:"Gaming & Tech",q:"Which electric yellow Pokémon is Ash's partner?",o:["Pikachu","Charmander","Squirtle","Bulbasaur"],a:0,f:"Pikachu is #025 in the Pokédex."},
+    {c:"Gaming & Tech",q:"What language is commonly used to build web pages?",o:["HTML","Latin","Morse","Binary only"],a:0,f:"HTML gives web pages their structure."},
+    {c:"Gaming & Tech",q:"Which blue hedgehog runs at supersonic speed?",o:["Sonic","Tails","Knuckles","Crash"],a:0,f:"Sonic was created by Sega."},
+    {c:"Gaming & Tech",q:"In Minecraft, which tool do you need to mine diamond ore?",o:["Iron pickaxe","Wood pickaxe","Stone shovel","Gold axe"],a:0,f:"Wood, stone, and gold pickaxes break diamond ore without dropping it."},
+    {c:"Gaming & Tech",q:"What are the two digits used in binary code?",o:["0 and 1","1 and 2","A and B","5 and 9"],a:0,f:"Computers represent everything with 0s and 1s."},
+    {c:"Gaming & Tech",q:"Who is the hero wearing green in The Legend of Zelda?",o:["Link","Zelda","Ganon","Mario"],a:0,f:"Zelda is the princess; Link is the hero you play."},
+    {c:"Gaming & Tech",q:"What does Wi-Fi let devices do without cables?",o:["Connect to the internet","Charge batteries","Cool down","Print paper"],a:0,f:"Wi-Fi uses radio waves to send data."},
+    {c:"Gaming & Tech",q:"In Roblox, what is the virtual currency called?",o:["Robux","V-Bucks","Coins","Gems"],a:0,f:"Players use Robux for avatar items and game passes."},
+    {c:"Gaming & Tech",q:"Which game features building forts and a shrinking storm?",o:["Fortnite","Tetris","Pac-Man","Pong"],a:0,f:"Fortnite launched its Battle Royale mode in 2017."},
+    {c:"Gaming & Tech",q:"What is the name of the white dots Pac-Man eats?",o:["Pac-Dots","Stars","Berries","Coins"],a:0,f:"Power Pellets let Pac-Man chase the ghosts."},
+    {c:"Gaming & Tech",q:"Which part of a computer stores your files permanently?",o:["SSD / Hard Drive","RAM","Mouse","Monitor"],a:0,f:"RAM forgets data when turned off; SSDs keep it."},
+    {c:"Gaming & Tech",q:"What do programmers call a mistake in their code?",o:["Bug","Bee","Wasp","Ant"],a:0,f:"Fixing bugs is called debugging."},
+    {c:"Gaming & Tech",q:"Which famous blocky game lets you build in Creative Mode?",o:["Minecraft","FIFA","Mario Kart","Street Fighter"],a:0,f:"Creative Mode gives unlimited blocks and flying."},
+    {c:"Gaming & Tech",q:"What button usually pauses a game?",o:["Start / Pause","Jump","Shoot","Sprint"],a:0,f:"On modern controllers it's often the Menu or Options button."},
+
+    // Math Challenge (16)
+    {c:"Math Challenge",q:"What is 7 × 8?",o:["56","54","48","64"],a:0,f:"5-6-7-8 is a great trick: 56 = 7 × 8!"},
+    {c:"Math Challenge",q:"How many sides does a hexagon have?",o:["6","5","7","8"],a:0,f:"Hex means six—like a honeycomb cell."},
+    {c:"Math Challenge",q:"What is 144 ÷ 12?",o:["12","11","14","10"],a:0,f:"12 × 12 = 144."},
+    {c:"Math Challenge",q:"How many degrees are in a right angle?",o:["90°","45°","180°","360°"],a:0,f:"A right angle looks like the corner of a square."},
+    {c:"Math Challenge",q:"What is half of 90?",o:["45","40","50","35"],a:0,f:"45 + 45 = 90."},
+    {c:"Math Challenge",q:"Which number is a prime number?",o:["11","9","15","21"],a:0,f:"11 can only be divided evenly by 1 and 11."},
+    {c:"Math Challenge",q:"What is 9 × 9?",o:["81","72","90","79"],a:0,f:"9 × 9 = 81."},
+    {c:"Math Challenge",q:"How many centimetres are in 1 metre?",o:["100","10","50","1000"],a:0,f:"'Centi' means one hundredth."},
+    {c:"Math Challenge",q:"What is the perimeter of a square with side 5?",o:["20","25","15","10"],a:0,f:"4 sides × 5 = 20."},
+    {c:"Math Challenge",q:"What is 25% written as a fraction?",o:["1/4","1/2","1/5","1/10"],a:0,f:"Four quarters make 100%."},
+    {c:"Math Challenge",q:"How many minutes are in 2 hours?",o:["120","100","60","90"],a:0,f:"2 × 60 minutes = 120."},
+    {c:"Math Challenge",q:"What is 100 − 37?",o:["63","67","73","53"],a:0,f:"63 + 37 = 100."},
+    {c:"Math Challenge",q:"Which shape has 3 sides?",o:["Triangle","Square","Pentagon","Circle"],a:0,f:"'Tri' means three."},
+    {c:"Math Challenge",q:"What is 6 × 7?",o:["42","48","36","49"],a:0,f:"6 × 7 = 42."},
+    {c:"Math Challenge",q:"How many grams are in 1 kilogram?",o:["1000","100","500","10"],a:0,f:"'Kilo' means one thousand."},
+    {c:"Math Challenge",q:"What is 15 + 27?",o:["42","40","44","38"],a:0,f:"15 + 20 = 35, plus 7 = 42."},
+
+    // World & Sports (17)
+    {c:"World & Sports",q:"How many players from one team are on a football pitch?",o:["11","10","9","12"],a:0,f:"10 outfield players plus 1 goalkeeper."},
+    {c:"World & Sports",q:"What is the capital city of France?",o:["Paris","London","Rome","Madrid"],a:0,f:"Paris is home to the Eiffel Tower."},
+    {c:"World & Sports",q:"Which continent is Australia in?",o:["Oceania","Europe","Africa","Asia"],a:0,f:"Australia is both a country and part of Oceania."},
+    {c:"World & Sports",q:"In which sport do you score a 'try'?",o:["Rugby","Tennis","Golf","Basketball"],a:0,f:"A try is worth 5 points in rugby union."},
+    {c:"World & Sports",q:"What is the longest river in South America?",o:["Amazon","Nile","Thames","Danube"],a:0,f:"The Amazon carries more water than any other river."},
+    {c:"World & Sports",q:"Which country hosted the first modern Olympics?",o:["Greece","UK","USA","Japan"],a:0,f:"Held in Athens in 1896."},
+    {c:"World & Sports",q:"What colour are the five Olympic rings?",o:["Blue, Yellow, Black, Green, Red","Only Blue & Red","Gold & Silver","Purple & Orange"],a:0,f:"Every country's flag has at least one of these colours."},
+    {c:"World & Sports",q:"What is the capital of Japan?",o:["Tokyo","Beijing","Seoul","Bangkok"],a:0,f:"Tokyo is one of the largest cities on Earth."},
+    {c:"World & Sports",q:"In tennis, what score does 'love' mean?",o:["Zero","Ten","Fifteen","Win"],a:0,f:"A game starts at love-all (0-0)."},
+    {c:"World & Sports",q:"Which ocean is the biggest on Earth?",o:["Pacific Ocean","Atlantic Ocean","Indian Ocean","Arctic Ocean"],a:0,f:"The Pacific covers more area than all land combined."},
+    {c:"World & Sports",q:"Which country is famous for pyramids and the Sphinx?",o:["Egypt","Mexico","Italy","India"],a:0,f:"The Great Pyramid of Giza is over 4,500 years old."},
+    {c:"World & Sports",q:"How many points is a touchdown in American football?",o:["6","3","5","7"],a:0,f:"Teams can kick for 1 extra point after."},
+    {c:"World & Sports",q:"What is the tallest mountain on land?",o:["Mount Everest","K2","Ben Nevis","Kilimanjaro"],a:0,f:"Everest stands 8,849 metres above sea level."},
+    {c:"World & Sports",q:"Which sport uses a shuttlecock?",o:["Badminton","Squash","Hockey","Baseball"],a:0,f:"Shuttlecocks are also called birdies."},
+    {c:"World & Sports",q:"What is the capital of the United Kingdom?",o:["London","Manchester","Edinburgh","Cardiff"],a:0,f:"London sits on the River Thames."},
+    {c:"World & Sports",q:"In basketball, how many points is a shot from behind the arc?",o:["3","2","1","4"],a:0,f:"Inside the arc is worth 2 points."},
+    {c:"World & Sports",q:"Which desert is the largest hot desert in the world?",o:["Sahara","Gobi","Kalahari","Arabian"],a:0,f:"The Sahara spans much of North Africa."},
+
+    // History & Inventions (16)
+    {c:"History & Inventions",q:"Who invented the first practical light bulb?",o:["Thomas Edison","Isaac Newton","Albert Einstein","Galileo"],a:0,f:"Edison patented his carbon-filament bulb in 1879."},
+    {c:"History & Inventions",q:"Which ancient people built the Colosseum?",o:["Romans","Vikings","Egyptians","Mayans"],a:0,f:"The Colosseum in Rome could hold around 50,000 people."},
+    {c:"History & Inventions",q:"Who were the brothers who flew the first powered airplane?",o:["Wright Brothers","Mario Brothers","Warner Brothers","Smith Brothers"],a:0,f:"Orville and Wilbur Wright flew in 1903."},
+    {c:"History & Inventions",q:"Which famous ship sank in 1912?",o:["Titanic","Mayflower","Endeavour","Victory"],a:0,f:"It struck an iceberg in the North Atlantic."},
+    {c:"History & Inventions",q:"Who painted the Mona Lisa?",o:["Leonardo da Vinci","Picasso","Van Gogh","Monet"],a:0,f:"It hangs in the Louvre Museum in Paris."},
+    {c:"History & Inventions",q:"What did Alexander Graham Bell invent?",o:["Telephone","Television","Bicycle","Radio"],a:0,f:"He made the first phone call in 1876."},
+    {c:"History & Inventions",q:"Which country first invented paper?",o:["China","England","France","Brazil"],a:0,f:"Paper was invented in China nearly 2,000 years ago."},
+    {c:"History & Inventions",q:"What huge wall was built to protect ancient China?",o:["The Great Wall","Hadrian's Wall","Berlin Wall","Stone Wall"],a:0,f:"It stretches thousands of miles."},
+    {c:"History & Inventions",q:"Who was the first person to walk on the Moon?",o:["Neil Armstrong","Buzz Aldrin","Yuri Gagarin","Tim Peake"],a:0,f:"He stepped onto the Moon on July 20, 1969."},
+    {c:"History & Inventions",q:"Which fierce explorers sailed in longships?",o:["Vikings","Romans","Samurai","Aztecs"],a:0,f:"Vikings came from Scandinavia."},
+    {c:"History & Inventions",q:"Who invented the World Wide Web?",o:["Tim Berners-Lee","Bill Gates","Steve Jobs","Elon Musk"],a:0,f:"He invented it in 1989 while working at CERN."},
+    {c:"History & Inventions",q:"Which prehistoric creatures went extinct 66 million years ago?",o:["Dinosaurs","Mammoths","Dodos","Sabre-tooth cats"],a:0,f:"An asteroid impact helped end the age of dinosaurs."},
+    {c:"History & Inventions",q:"What did Vikings use to navigate across seas?",o:["Sun & stars","Smartphones","GPS","Submarines"],a:0,f:"They also watched bird flight and ocean swells."},
+    {c:"History & Inventions",q:"Which metal was discovered first: bronze or iron?",o:["Bronze","Iron","Titanium","Aluminium"],a:0,f:"The Bronze Age came before the Iron Age."},
+    {c:"History & Inventions",q:"Who wrote the Harry Potter books?",o:["J.K. Rowling","Roald Dahl","David Walliams","Enid Blyton"],a:0,f:"The first book came out in 1997."},
+    {c:"History & Inventions",q:"What ancient wonder stood in Egypt as a giant tomb?",o:["The Great Pyramid","Eiffel Tower","Big Ben","Taj Mahal"],a:0,f:"Built for Pharaoh Khufu."}
+  ];
+
+  function mulberry32(a) {
+    return function() {
+      let t = a += 0x6D2B79F5;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function makeProceduralQuestion(rng) {
+    const type = Math.floor(rng() * 5);
+    let q, ans, f, cat = "Math Challenge", opts = [];
+    if (type === 0) {
+      const a = 12 + Math.floor(rng() * 60);
+      const b = 8 + Math.floor(rng() * 50);
+      ans = a + b; q = `What is ${a} + ${b}?`; f = `${a} + ${b} = ${ans}`;
+      opts = [ans, ans + 10, ans - 2, ans + 5];
+    } else if (type === 1) {
+      const a = 3 + Math.floor(rng() * 10);
+      const b = 3 + Math.floor(rng() * 10);
+      ans = a * b; q = `What is ${a} × ${b}?`; f = `${a} groups of ${b} equals ${ans}.`;
+      opts = [ans, ans + a, ans - b, ans + 4];
+    } else if (type === 2) {
+      const b = 10 + Math.floor(rng() * 40);
+      const ansVal = 15 + Math.floor(rng() * 50);
+      const a = b + ansVal;
+      ans = ansVal; q = `What is ${a} − ${b}?`; f = `${a} − ${b} = ${ans}.`;
+      opts = [ans, ans + 10, ans - 4, ans + 3];
+    } else if (type === 3) {
+      const start = 2 + Math.floor(rng() * 10);
+      const step = 2 + Math.floor(rng() * 7);
+      ans = start + step * 3;
+      q = `What comes next: ${start}, ${start+step}, ${start+step*2}, ___?`;
+      f = `Each number adds ${step}.`;
+      opts = [ans, ans + step, ans - 2, ans + 1];
+    } else {
+      cat = "Space & Science";
+      const hrs = 1 + Math.floor(rng() * 4);
+      ans = hrs * 60;
+      q = `How many minutes are in ${hrs} hour${hrs>1?'s':''}?`;
+      f = `1 hour = 60 minutes, so ${hrs} × 60 = ${ans}.`;
+      opts = [ans, ans + 30, ans - 20, ans + 60];
+    }
+    const uniq = Array.from(new Set(opts.map(String)));
+    while (uniq.length < 4) uniq.push(String(Number(ans) + uniq.length + 7));
+    const shuffled = uniq.sort(() => rng() - 0.5);
+    return { c: cat, q, o: shuffled, a: shuffled.indexOf(String(ans)), f };
+  }
+
+  function buildSyncedQuestionSet(qMode, topic, seed) {
+    const rng = mulberry32(seed || Math.floor(Math.random() * 1e9));
+    let pool = TRIVIA_BANK.filter(t => topic === 'All' || t.c === topic);
+    if (pool.length === 0) pool = TRIVIA_BANK.slice();
+    pool = pool.slice().sort(() => rng() - 0.5);
+
+    const out = [];
+    for (let i = 0; i < 10; i++) {
+      if (qMode === 'procedural' || (qMode === 'mix' && i % 2 === 1)) {
+        out.push(makeProceduralQuestion(rng));
+      } else {
+        const item = pool[i % pool.length];
+        const indexed = item.o.map((txt, idx) => ({ txt, ok: idx === item.a })).sort(() => rng() - 0.5);
+        out.push({ c: item.c, q: item.q, o: indexed.map(x => x.txt), a: indexed.findIndex(x => x.ok), f: item.f });
       }
+    }
+    return out;
+  }
 
-      function mulberry32(seed) {
-        let a = seed >>> 0;
-        return function () {
-          a |= 0; a = (a + 0x6D2B79F5) | 0;
-          let t = Math.imul(a ^ (a >>> 15), 1 | a);
-          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-        };
+  // 10 Arcade Games Definitions
+  const GAMES = [
+    { id: 'space', name: 'Space Blaster', emoji: '🚀', desc: 'Blast falling meteors!' },
+    { id: 'gems', name: 'Gem Catcher', emoji: '💎', desc: 'Catch glowing gems, dodge bombs!' },
+    { id: 'dino', name: 'Dino Jump', emoji: '🦖', desc: 'Jump over cacti!' },
+    { id: 'bricks', name: 'Brick Breaker', emoji: '🧱', desc: 'Bounce the ball to clear bricks!' },
+    { id: 'snake', name: 'Neon Snake', emoji: '🐍', desc: 'Eat apples & grow longer!' },
+    { id: 'bubble', name: 'Bubble Pop', emoji: '🫧', desc: 'Tap bubbles before they escape!' },
+    { id: 'rocket', name: 'Flappy Rocket', emoji: '🔥', desc: 'Tap to fly through gates!' },
+    { id: 'whack', name: 'Whack-a-Bot', emoji: '🤖', desc: 'Bonk the popping robots!' },
+    { id: 'penalty', name: 'Penalty Kick', emoji: '⚽', desc: 'Beat the diving goalkeeper!' },
+    { id: 'memory', name: 'Memory Match', emoji: '🃏', desc: 'Match emoji pairs fast!' }
+  ];
+
+  // App state
+  let playMode = 'solo';
+  let qMode = 'mix';
+  let topic = 'All';
+  let currentQuestions = [];
+  let qIndex = 0;
+  let quizScore = 0;
+  let answered = false;
+  let p2Turn = 0; // 0 = P1, 1 = P2
+  let pScores = [0, 0];
+
+  // Online Firebase state
+  let fbReady = false;
+  let fbDb = null;
+  let roomCode = null;
+  let playerId = 'p_' + Math.random().toString(36).slice(2, 8);
+  let isHost = false;
+  let roomRef = null;
+
+  function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    const el = document.getElementById(id);
+    if (el) el.classList.add('active');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function getActiveFbConfig() {
+    try {
+      const saved = localStorage.getItem(FB_KEY);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return window.QUEST_FIREBASE_CONFIG || null;
+  }
+
+  function loadScript(src) {
+    return new Promise((res, rej) => {
+      if (document.querySelector(`script[src="${src}"]`)) return res();
+      const s = document.createElement('script');
+      s.src = src; s.onload = res; s.onerror = rej;
+      document.head.appendChild(s);
+    });
+  }
+
+  async function ensureFirebase() {
+    if (fbReady && fbDb) return fbDb;
+    const cfg = getActiveFbConfig();
+    if (!cfg || !cfg.databaseURL) {
+      throw new Error('Missing databaseURL in Firebase config.');
+    }
+    await loadScript('https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js');
+    await loadScript('https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js');
+    if (!window.firebase.apps.length) {
+      window.firebase.initializeApp(cfg);
+    }
+    fbDb = window.firebase.database();
+    fbReady = true;
+    return fbDb;
+  }
+
+  function randomCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    let s = '';
+    for (let i = 0; i < 4; i++) s += chars[Math.floor(Math.random() * chars.length)];
+    return s;
+  }
+
+  async function createOnlineRoom() {
+    const status = document.getElementById('onlineStatus');
+    try {
+      status.textContent = 'Connecting to Firebase...';
+      const db = await ensureFirebase();
+      roomCode = randomCode();
+      isHost = true;
+      roomRef = db.ref('rooms/' + roomCode);
+      const nick = (document.getElementById('onlineName').value || 'Host').trim().slice(0, 14);
+      await roomRef.set({
+        status: 'lobby',
+        seed: Math.floor(Math.random() * 1e9),
+        qMode, topic,
+        createdAt: Date.now()
+      });
+      const meRef = roomRef.child('players/' + playerId);
+      await meRef.set({ name: nick, ready: false, score: 0, progress: 0, arcade: 0, host: true });
+      meRef.onDisconnect().remove();
+      subscribeRoom();
+      showScreen('screenLobby');
+    } catch (e) {
+      status.textContent = 'Online error: ' + e.message;
+      showToast('Could not connect: ' + e.message);
+    }
+  }
+
+  async function joinOnlineRoom() {
+    const status = document.getElementById('onlineStatus');
+    const code = (document.getElementById('joinCodeInput').value || '').trim().toUpperCase();
+    if (code.length !== 4) return showToast('Enter a 4-letter room code!');
+    try {
+      status.textContent = 'Joining room ' + code + '...';
+      const db = await ensureFirebase();
+      roomRef = db.ref('rooms/' + code);
+      const snap = await roomRef.once('value');
+      if (!snap.exists()) {
+        status.textContent = 'Room ' + code + ' not found.';
+        return showToast('Room not found!');
       }
+      roomCode = code;
+      isHost = false;
+      const nick = (document.getElementById('onlineName').value || 'Player').trim().slice(0, 14);
+      const meRef = roomRef.child('players/' + playerId);
+      await meRef.set({ name: nick, ready: false, score: 0, progress: 0, arcade: 0, host: false });
+      meRef.onDisconnect().remove();
+      subscribeRoom();
+      showScreen('screenLobby');
+    } catch (e) {
+      status.textContent = 'Join error: ' + e.message;
+      showToast('Could not join: ' + e.message);
+    }
+  }
 
-      function buildSyncedQuestionSet(topicId, seed) {
-        const origRand = Math.random;
-        const rng = mulberry32(Number(seed) || 1337);
-        Math.random = rng;
-        try {
-          const mode = saveData.playMode || 'infinite_mix';
-          if (mode === 'classic_100') {
-            const elig = QUESTIONS.map((q, i) => Object.assign({}, q, { _id: i })).filter(q => topicId === 'mixed' || q.cat === topicId);
-            const pool = elig.length ? elig : QUESTIONS.map((q, i) => Object.assign({}, q, { _id: i }));
-            return shuffle(pool).slice(0, 10);
-          }
-          if (mode === 'endless_only') return Array.from({ length: 10 }, () => generateInfiniteQuestion(topicId));
-          const elig = QUESTIONS.map((q, i) => Object.assign({}, q, { _id: i })).filter(q => topicId === 'mixed' || q.cat === topicId);
-          const pool = elig.length ? elig : QUESTIONS.map((q, i) => Object.assign({}, q, { _id: i }));
-          return shuffle(shuffle(pool).slice(0, 5).concat(Array.from({ length: 5 }, () => generateInfiniteQuestion(topicId))));
-        } finally {
-          Math.random = origRand;
-        }
+  function subscribeRoom() {
+    document.getElementById('lobbyRoomCode').textContent = roomCode;
+    document.getElementById('btnHostStart').style.display = isHost ? 'inline-flex' : 'none';
+    roomRef.on('value', snap => {
+      const data = snap.val();
+      if (!data) return;
+      const list = document.getElementById('lobbyPlayers');
+      const players = data.players ? Object.values(data.players) : [];
+      list.innerHTML = players.map(p =>
+        `<div class="player-item"><span>${p.host?'👑 ':''}${p.name}</span><span>${p.ready?'✅ Ready':'⏳ Waiting'}</span></div>`
+      ).join('');
+      const lb = document.getElementById('onlineLeaderboard');
+      if (lb) {
+        const sorted = players.slice().sort((a,b) => (b.score||0) - (a.score||0));
+        lb.innerHTML = sorted.map((p, i) =>
+          `<div class="player-item"><span>#${i+1} ${p.name} (${p.progress||0}/10)</span><span>Quiz: ${p.score||0} • Arcade: ${p.arcade||0}</span></div>`
+        ).join('');
       }
-
-      /* ============================================================
-         5B. FIREBASE REALTIME DATABASE MULTIPLAYER ENGINE
-      ============================================================ */
-      const ONLINE_STORAGE_KEY = 'questAndPlay_online_player_id';
-      let onlinePlayerId = '';
-      try {
-        onlinePlayerId = (window.localStorage && window.localStorage.getItem(ONLINE_STORAGE_KEY)) || '';
-        if (!onlinePlayerId) {
-          onlinePlayerId = 'p_' + Math.random().toString(36).slice(2, 10);
-          if (window.localStorage) window.localStorage.setItem(ONLINE_STORAGE_KEY, onlinePlayerId);
-        }
-      } catch (e) {
-        onlinePlayerId = 'p_' + Math.random().toString(36).slice(2, 10);
+      if (data.status === 'playing' && document.getElementById('screenLobby').classList.contains('active')) {
+        currentQuestions = buildSyncedQuestionSet(data.qMode || 'mix', data.topic || 'All', data.seed);
+        startQuiz(true);
       }
+    });
+  }
 
-      let fbSdkPromise = null;
-      let fbDb = null;
-      let fbMod = null;
-      let onlineAvatar = '⚡';
-      let currentRoomCode = '';
-      let isRoomHost = false;
-      let roomUnsub = null;
-      let roomPlayersMap = {};
-      let roomMatchState = null;
-      let lastLaunchedMatchId = '';
-      let onlineGameScore = 0;
+  function leaveRoom() {
+    if (roomRef) {
+      try { roomRef.child('players/' + playerId).remove(); roomRef.off(); } catch (e) {}
+    }
+    roomRef = null; roomCode = null; isHost = false;
+    showScreen('screenHome');
+  }
 
-      function getFirebaseConfig() {
-        if (window.QUEST_FIREBASE_CONFIG && typeof window.QUEST_FIREBASE_CONFIG === 'object' && window.QUEST_FIREBASE_CONFIG.apiKey) {
-          return window.QUEST_FIREBASE_CONFIG;
-        }
-        try {
-          if (window.localStorage) {
-            const raw = window.localStorage.getItem(FB_STORAGE_KEY);
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              if (parsed && parsed.apiKey) return parsed;
-            }
-          }
-        } catch (e) {}
-        return null;
+  // Quiz Flow
+  function startQuiz(fromOnline) {
+    if (!fromOnline) {
+      currentQuestions = buildSyncedQuestionSet(qMode, topic, Math.floor(Math.random() * 1e9));
+    }
+    qIndex = 0; quizScore = 0; answered = false;
+    if (playMode === 'local2p' && !fromOnline) { p2Turn = 0; pScores = [0, 0]; }
+    renderQuestion();
+    showScreen('screenQuiz');
+  }
+
+  function renderQuestion() {
+    const q = currentQuestions[qIndex];
+    answered = false;
+    document.getElementById('quizBadge').textContent = `Question ${qIndex + 1} / 10`;
+    document.getElementById('quizProgress').style.width = `${((qIndex) / 10) * 100}%`;
+    document.getElementById('quizCategory').textContent = q.c;
+    document.getElementById('quizQuestion').textContent = q.q;
+    document.getElementById('quizScore').textContent = quizScore;
+    document.getElementById('quizFeedback').style.display = 'none';
+    document.getElementById('btnNextQ').style.display = 'none';
+
+    const turnPill = document.getElementById('quizTurnPill');
+    if (playMode === 'local2p') {
+      turnPill.style.display = 'inline-flex';
+      const pName = p2Turn === 0 ? document.getElementById('p1Name').value : document.getElementById('p2Name').value;
+      turnPill.textContent = `${pName}'s Turn`;
+    } else {
+      turnPill.style.display = 'none';
+    }
+
+    const optsEl = document.getElementById('quizOptions');
+    optsEl.innerHTML = '';
+    q.o.forEach((txt, idx) => {
+      const b = document.createElement('button');
+      b.className = 'opt-btn';
+      b.type = 'button';
+      b.textContent = txt;
+      b.onclick = () => selectAnswer(idx);
+      optsEl.appendChild(b);
+    });
+  }
+
+  function selectAnswer(idx) {
+    if (answered) return;
+    answered = true;
+    const q = currentQuestions[qIndex];
+    const btns = document.querySelectorAll('#quizOptions .opt-btn');
+    btns.forEach((b, i) => {
+      b.disabled = true;
+      if (i === q.a) b.classList.add('correct');
+      else if (i === idx) b.classList.add('wrong');
+    });
+    const ok = idx === q.a;
+    if (ok) {
+      quizScore++;
+      if (playMode === 'local2p') pScores[p2Turn]++;
+      saveData.coins = (saveData.coins || 0) + 10;
+      beep(660, 0.14, 'triangle');
+    } else {
+      beep(200, 0.18, 'sawtooth');
+    }
+    saveData.totalQuestions = (saveData.totalQuestions || 0) + 1;
+    persistSave();
+
+    if (roomRef) {
+      try { roomRef.child('players/' + playerId).update({ score: quizScore, progress: qIndex + 1 }); } catch (e) {}
+    }
+
+    const fb = document.getElementById('quizFeedback');
+    fb.style.display = 'block';
+    fb.innerHTML = `<strong>${ok ? '✅ Awesome! +10🪙' : '❌ Not quite!'}</strong><br>${q.f || ''}`;
+    document.getElementById('quizScore').textContent = quizScore;
+    document.getElementById('btnNextQ').style.display = 'inline-flex';
+    document.getElementById('btnNextQ').textContent = qIndex === 9 ? 'Finish & Play Arcade! 🕹️' : 'Next Question ➡️';
+  }
+
+  function nextQuestion() {
+    if (qIndex < 9) {
+      qIndex++;
+      if (playMode === 'local2p') p2Turn = 1 - p2Turn;
+      renderQuestion();
+    } else {
+      // Finish quiz
+      let bonus = 0;
+      if (quizScore === 10) bonus = 25;
+      else if (quizScore >= 7) bonus = 10;
+      saveData.coins = (saveData.coins || 0) + bonus;
+      saveData.stars = (saveData.stars || 0) + Math.floor(quizScore / 3);
+      persistSave();
+      burstConfetti();
+
+      const banner = document.getElementById('resultBanner');
+      banner.style.display = 'block';
+      document.getElementById('resultTitle').textContent = `Quest Complete! ${quizScore}/10`;
+      if (playMode === 'local2p') {
+        const n1 = document.getElementById('p1Name').value || 'P1';
+        const n2 = document.getElementById('p2Name').value || 'P2';
+        document.getElementById('resultSummary').textContent = `${n1}: ${pScores[0]} • ${n2}: ${pScores[1]} — Bonus +${bonus}🪙`;
+      } else {
+        document.getElementById('resultSummary').textContent = `You earned +${quizScore*10 + bonus}🪙 coins! Pick an arcade game below.`;
       }
+      renderArcadeShop();
+      showScreen('screenArcade');
+    }
+  }
 
-      function parseFirebaseConfigInput(rawText) {
-        const trimmed = (rawText || '').trim();
-        if (!trimmed) return null;
-        try { return JSON.parse(trimmed); } catch (e) {}
-        const objMatch = trimmed.match(/\{[\s\S]*\}/);
-        if (!objMatch) return null;
-        const jsonLike = objMatch[0]
-          .replace(/([a-zA-Z0-9_]+)\s*:/g, '"$1":')
-          .replace(/'/g, '"')
-          .replace(/,\s*([}\]])/g, '$1');
-        return JSON.parse(jsonLike);
-      }
+  // Arcade Shop & Levels
+  let selectedLvl = {};
+  function getUnlocked(gid) { return (saveData.unlockedLevels && saveData.unlockedLevels[gid]) || 1; }
+  function renderArcadeShop() {
+    const grid = document.getElementById('gamesGrid');
+    grid.innerHTML = '';
+    GAMES.forEach(g => {
+      const unlocked = getUnlocked(g.id);
+      if (!selectedLvl[g.id]) selectedLvl[g.id] = 1;
+      const hs = (saveData.highScores && saveData.highScores[g.id]) || 0;
+      const card = document.createElement('div');
+      card.className = 'game-card';
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>${g.emoji} ${g.name}</strong>
+          <span class="pill" style="font-size:0.75rem;">HS: ${hs}</span>
+        </div>
+        <div class="muted" style="font-size:0.82rem;margin:0;">${g.desc}</div>
+        <div class="lvl-row">
+          <button class="lvl-btn ${selectedLvl[g.id]===1?'selected':''}" data-g="${g.id}" data-l="1" type="button">Lv 1</button>
+          <button class="lvl-btn ${unlocked<2?'locked':''} ${selectedLvl[g.id]===2?'selected':''}" data-g="${g.id}" data-l="2" type="button">${unlocked>=2?'Lv 2 PRO':'🔒 150🪙'}</button>
+          <button class="lvl-btn ${unlocked<3?'locked':''} ${selectedLvl[g.id]===3?'selected':''}" data-g="${g.id}" data-l="3" type="button">${unlocked>=3?'Lv 3 TURBO':'🔒 350🪙'}</button>
+        </div>
+        <button class="btn" data-play="${g.id}" type="button" style="padding:9px;font-size:0.88rem;">Play Lv ${selectedLvl[g.id]} ▶️</button>
+      `;
+      grid.appendChild(card);
+    });
 
-      function setOnlineStatus(msg) {
-        const el = byId('onlineStatusLine');
-        if (el) el.textContent = msg;
-      }
-
-      function loadFirebaseCompatSdk() {
-        if (fbSdkPromise) return fbSdkPromise;
-        fbSdkPromise = new Promise((resolve, reject) => {
-          const urls = [
-            'https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js',
-            'https://www.gstatic.com/firebasejs/10.13.2/firebase-database-compat.js'
-          ];
-          const loadScript = (src) => new Promise((res, rej) => {
-            const existing = document.querySelector(`script[src="${src}"]`);
-            if (existing) { res(); return; }
-            const s = document.createElement('script');
-            s.src = src;
-            s.async = true;
-            s.onload = () => res();
-            s.onerror = () => rej(new Error('Failed to load Firebase SDK'));
-            document.head.appendChild(s);
-          });
-          Promise.all(urls.map(loadScript))
-            .then(() => {
-              if (!window.firebase || !window.firebase.database) {
-                reject(new Error('Firebase database unavailable'));
-                return;
-              }
-              resolve(window.firebase);
-            })
-            .catch(reject);
-        });
-        return fbSdkPromise;
-      }
-
-      async function ensureFirebaseDb() {
-        const cfg = getFirebaseConfig();
-        if (!cfg || !cfg.apiKey) {
-          throw new Error('No Firebase config set. Tap "Firebase Setup" to paste your config.');
-        }
-        const fb = await loadFirebaseCompatSdk();
-        const appName = 'questAndPlayRoomApp';
-        let app = fb.apps.find(a => a.name === appName);
-        if (!app) app = fb.initializeApp(cfg, appName);
-        fbDb = fb.database(app);
-        fbMod = fb;
-        return fbDb;
-      }
-
-      function randomRoomCode() {
-        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-        let out = '';
-        for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
-        return out;
-      }
-
-      function renderLobbyUI() {
-        const box = byId('onlineLobbyBox');
-        const codeEl = byId('lobbyCodeText');
-        const listEl = byId('lobbyPlayersList');
-        const hostBtn = byId('btnHostStartRoom');
-        const readyBtn = byId('btnToggleReady');
-        if (!box || !codeEl || !listEl) return;
-
-        if (!currentRoomCode) {
-          box.style.display = 'none';
-          return;
-        }
-        box.style.display = 'flex';
-        codeEl.textContent = currentRoomCode;
-
-        const entries = Object.entries(roomPlayersMap || {});
-        listEl.innerHTML = entries.map(([pid, p]) => {
-          const isMe = pid === onlinePlayerId;
-          return `
-            <div class="lobby-card ${p.ready ? 'ready' : ''}">
-              <span>${p.avatar || '⚡'} ${p.name || 'Player'}${p.isHost ? ' 👑' : ''}${isMe ? ' (You)' : ''}</span>
-              <span>${p.ready ? '✅ Ready' : '⏳'} • ${p.score || 0}</span>
-            </div>
-          `;
-        }).join('');
-
-        const me = roomPlayersMap[onlinePlayerId];
-        if (readyBtn) readyBtn.textContent = me && me.ready ? '⏸️ Unready' : '✅ Ready';
-        if (hostBtn) hostBtn.style.display = isRoomHost ? 'inline-flex' : 'none';
-      }
-
-      async function leaveOnlineRoom(silent) {
-        try {
-          if (roomUnsub) { roomUnsub(); roomUnsub = null; }
-          if (fbDb && currentRoomCode) {
-            await fbDb.ref(`rooms/${currentRoomCode}/players/${onlinePlayerId}`).remove();
-          }
-        } catch (e) {}
-        currentRoomCode = '';
-        isRoomHost = false;
-        roomPlayersMap = {};
-        roomMatchState = null;
-        renderLobbyUI();
-        if (!silent) setOnlineStatus('Left room.');
-      }
-
-      function subscribeToRoom(code) {
-        if (!fbDb) return;
-        if (roomUnsub) { roomUnsub(); roomUnsub = null; }
-        const roomRef = fbDb.ref(`rooms/${code}`);
-        const onValue = (snap) => {
-          const data = snap.val();
-          if (!data) {
-            currentRoomCode = '';
-            isRoomHost = false;
-            roomPlayersMap = {};
-            renderLobbyUI();
-            setOnlineStatus('Room closed.');
-            return;
-          }
-          isRoomHost = data.hostId === onlinePlayerId;
-          roomPlayersMap = data.players || {};
-          roomMatchState = data.match || null;
-          renderLobbyUI();
-
-          if (playerMode === 'online' && roomMatchState && roomMatchState.active && roomMatchState.matchId && roomMatchState.matchId !== lastLaunchedMatchId) {
-            lastLaunchedMatchId = roomMatchState.matchId;
-            lastTopic = roomMatchState.topic || 'mixed';
-            quizPool = buildSyncedQuestionSet(lastTopic, roomMatchState.seed || 1337);
-            qIndex = 0; quizScore = 0; streak = 0; answered = false;
-            onlineGameScore = 0;
-            showScreen('screenQuiz');
-            renderQuestion();
-            showToast('🚀 Synced 10-Q Quest started!');
-          }
-
-          if (playerMode === 'online' && document.getElementById('screenReward')?.classList.contains('active')) {
-            renderMatchBoard();
-          }
-        };
-        roomRef.on('value', onValue);
-        roomUnsub = () => roomRef.off('value', onValue);
-      }
-
-      async function createOrJoinRoom(mode) {
-        const nameInput = byId('onlineName');
-        const codeInput = byId('onlineRoomCode');
-        const name = (nameInput && nameInput.value.trim()) || 'Player';
-        const requestedCode = ((codeInput && codeInput.value) || '').trim().toUpperCase();
-
-        try {
-          setOnlineStatus('Connecting to Firebase...');
-          await ensureFirebaseDb();
-          let code = requestedCode;
-          if (mode === 'create') {
-            code = randomRoomCode();
-            const roomRef = fbDb.ref(`rooms/${code}`);
-            await roomRef.set({
-              hostId: onlinePlayerId,
-              createdAt: fbMod.database.ServerValue.TIMESTAMP,
-              match: { active: false, matchId: '', seed: 0, topic: selectedTopic || 'mixed' }
-            });
-          } else {
-            if (!code || code.length < 3) {
-              setOnlineStatus('Enter a 4-letter room code first.');
-              return;
-            }
-            const snap = await fbDb.ref(`rooms/${code}`).get();
-            if (!snap.exists()) {
-              setOnlineStatus(`Room ${code} not found.`);
-              return;
-            }
-          }
-
-          await leaveOnlineRoom(true);
-          currentRoomCode = code;
-          if (codeInput) codeInput.value = code;
-          const playerRef = fbDb.ref(`rooms/${code}/players/${onlinePlayerId}`);
-          await playerRef.set({
-            name,
-            avatar: onlineAvatar,
-            ready: mode === 'create',
-            score: 0,
-            qProgress: 0,
-            lastGame: 0,
-            isHost: mode === 'create',
-            online: true
-          });
-          playerRef.onDisconnect().remove();
-          subscribeToRoom(code);
-          setOnlineStatus(`Connected to Room ${code}!`);
-          sfxCoin();
-        } catch (err) {
-          setOnlineStatus(err && err.message ? err.message : 'Firebase connection failed.');
-          sfxWrong();
-        }
-      }
-
-      async function toggleOnlineReady() {
-        if (!fbDb || !currentRoomCode) return;
-        const me = roomPlayersMap[onlinePlayerId] || { ready: false };
-        try {
-          await fbDb.ref(`rooms/${currentRoomCode}/players/${onlinePlayerId}/ready`).set(!me.ready);
-        } catch (e) {}
-      }
-
-      async function hostStartSyncedQuest() {
-        if (!fbDb || !currentRoomCode || !isRoomHost) return;
-        const matchId = 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-        const seed = Math.floor(Math.random() * 900000) + 100000;
-        try {
-          const updates = {};
-          updates[`rooms/${currentRoomCode}/match`] = {
-            active: true,
-            matchId,
-            seed,
-            topic: selectedTopic || 'mixed',
-            startedAt: fbMod.database.ServerValue.TIMESTAMP
-          };
-          Object.keys(roomPlayersMap || {}).forEach(pid => {
-            updates[`rooms/${currentRoomCode}/players/${pid}/score`] = 0;
-            updates[`rooms/${currentRoomCode}/players/${pid}/qProgress`] = 0;
-          });
-          await fbDb.ref().update(updates);
-        } catch (err) {
-          setOnlineStatus('Could not start synced quest.');
-        }
-      }
-
-      async function syncOnlineProgress(score, qProgress, lastGame) {
-        if (playerMode !== 'online' || !fbDb || !currentRoomCode) return;
-        try {
-          const ref = fbDb.ref(`rooms/${currentRoomCode}/players/${onlinePlayerId}`);
-          const patch = { score, qProgress, online: true };
-          if (typeof lastGame === 'number') patch.lastGame = lastGame;
-          await ref.update(patch);
-        } catch (e) {}
-      }
-
-      function openFirebaseModal() {
-        const backdrop = byId('firebaseModalBackdrop');
-        const input = byId('firebaseConfigInput');
-        const fb = byId('firebaseFeedback');
-        const cfg = getFirebaseConfig();
-        if (input) input.value = cfg ? JSON.stringify(cfg, null, 2) : '';
-        if (fb) { fb.textContent = ''; fb.className = 'save-feedback'; }
-        if (backdrop) { backdrop.classList.add('show'); backdrop.setAttribute('aria-hidden', 'false'); }
-      }
-
-      function closeFirebaseModal() {
-        const backdrop = byId('firebaseModalBackdrop');
-        if (backdrop) { backdrop.classList.remove('show'); backdrop.setAttribute('aria-hidden', 'true'); }
-      }
-
-      function saveFirebaseConfigFromModal() {
-        const input = byId('firebaseConfigInput');
-        const fb = byId('firebaseFeedback');
-        try {
-          const parsed = parseFirebaseConfigInput(input ? input.value : '');
-          if (!parsed || !parsed.apiKey || !parsed.databaseURL) {
-            if (fb) { fb.textContent = 'Please include at least apiKey and databaseURL.'; fb.className = 'save-feedback err'; }
-            return;
-          }
-          window.QUEST_FIREBASE_CONFIG = parsed;
-          if (window.localStorage) window.localStorage.setItem(FB_STORAGE_KEY, JSON.stringify(parsed));
-          if (fb) { fb.textContent = '✅ Firebase config saved! Ready for online rooms.'; fb.className = 'save-feedback ok'; }
-          setOnlineStatus('Firebase config saved. Create or Join a room!');
-          sfxCoin();
-        } catch (e) {
-          if (fb) { fb.textContent = 'Invalid config format. Paste JSON or JS object.'; fb.className = 'save-feedback err'; }
-          sfxWrong();
-        }
-      }
-
-      function clearFirebaseConfigFromModal() {
-        window.QUEST_FIREBASE_CONFIG = null;
-        try { if (window.localStorage) window.localStorage.removeItem(FB_STORAGE_KEY); } catch (e) {}
-        const input = byId('firebaseConfigInput'); if (input) input.value = '';
-        const fb = byId('firebaseFeedback'); if (fb) { fb.textContent = 'Cleared saved Firebase config.'; fb.className = 'save-feedback'; }
-        setOnlineStatus('Firebase config cleared.');
-      }
-
-      /* ============================================================
-         6. APP STATE, NAVIGATION & RENDERERS
-      ============================================================ */
-// ... existing code ...
-      function startQuiz(topicId) {
-        lastTopic = topicId || 'mixed';
-        if (playerMode === 'online') {
-          if (!currentRoomCode) {
-            showToast('Create or Join an Online Room first!');
-            return;
-          }
-          if (isRoomHost) hostStartSyncedQuest();
-          else showToast('Waiting for the room host to start!');
-          return;
-        }
-        if (playerMode === 'local2p') {
-// ... existing code ...
-        if (isCorrect) {
-          if (playerMode === 'local2p') { localPlayers[activeTurn].score++; localPlayers[activeTurn].streak++; }
-          else { quizScore++; streak++; }
-          sfxCorrect();
-          burstConfetti(26);
-          if (fb) fb.className = 'feedback-box good show';
-          if (fbe) fbe.textContent = '🎉';
-          if (fbt) fbt.textContent = playerMode === 'local2p' ? `${localPlayers[activeTurn].name} got it!` : 'Awesome! You got it!';
+    grid.querySelectorAll('.lvl-btn').forEach(btn => {
+      btn.onclick = () => {
+        const gid = btn.dataset.g, lvl = Number(btn.dataset.l);
+        const unlocked = getUnlocked(gid);
+        if (lvl <= unlocked) {
+          selectedLvl[gid] = lvl; renderArcadeShop();
         } else {
-          if (playerMode === 'local2p') localPlayers[activeTurn].streak = 0;
-          else streak = 0;
-          clickedBtn.classList.add('wrong');
-          sfxWrong();
-          if (fb) fb.className = 'feedback-box oops show';
-          if (fbe) fbe.textContent = '💡';
-          if (fbt) fbt.textContent = 'Good try! Cool fact:';
+          if (lvl === 3 && unlocked < 2) return showToast('Unlock Level 2 PRO first!');
+          const cost = lvl === 2 ? 150 : 350;
+          if ((saveData.coins || 0) < cost) return showToast(`Need ${cost}🪙 coins!`);
+          saveData.coins -= cost;
+          if (!saveData.unlockedLevels) saveData.unlockedLevels = {};
+          saveData.unlockedLevels[gid] = lvl;
+          selectedLvl[gid] = lvl;
+          persistSave();
+          burstConfetti();
+          showToast(`Unlocked Level ${lvl}!`);
+          renderArcadeShop();
         }
-        if (fbf) fbf.textContent = fact;
-        saveData.totalAnswered = (saveData.totalAnswered || 0) + 1;
+      };
+    });
+
+    grid.querySelectorAll('button[data-play]').forEach(btn => {
+      btn.onclick = () => launchGame(btn.dataset.play, selectedLvl[btn.dataset.play] || 1);
+    });
+  }
+
+  // Mini-Game Engine
+  let gameLoopId = null;
+  let activeGame = null;
+  let keys = {};
+  const cv = document.getElementById('gameCanvas');
+  const ctx = cv.getContext('2d');
+
+  function stopGame() {
+    if (gameLoopId) cancelAnimationFrame(gameLoopId);
+    gameLoopId = null; activeGame = null;
+  }
+
+  function finishGame(gid, score, lvl) {
+    stopGame();
+    const mult = lvl === 3 ? 2 : lvl === 2 ? 1.5 : 1;
+    const reward = Math.max(5, Math.round(score * 2 * mult));
+    saveData.coins = (saveData.coins || 0) + reward;
+    if (!saveData.highScores) saveData.highScores = {};
+    if (score > (saveData.highScores[gid] || 0)) saveData.highScores[gid] = score;
+    persistSave();
+    if (roomRef) { try { roomRef.child('players/' + playerId).update({ arcade: score }); } catch (e) {} }
+    showToast(`Game Over! Score ${score} • +${reward}🪙`);
+    document.getElementById('btnReplayGame').style.display = 'inline-flex';
+  }
+
+  function launchGame(gid, lvl) {
+    stopGame();
+    const meta = GAMES.find(x => x.id === gid);
+    activeGame = { gid, lvl };
+    document.getElementById('activeGameTitle').textContent = `${meta.emoji} ${meta.name}`;
+    document.getElementById('activeGameLvl').textContent = lvl;
+    document.getElementById('activeGameScore').textContent = '0';
+    document.getElementById('activeGameTime').textContent = '25';
+    document.getElementById('btnReplayGame').style.display = 'none';
+    showScreen('screenGame');
+
+    const W = 640, H = 480;
+    let score = 0, timeLeft = 25, lastT = performance.now();
+    const speedMult = lvl === 3 ? 1.55 : lvl === 2 ? 1.25 : 1;
+
+    // Shared simple state per game
+    let px = W / 2, py = H - 50;
+    let items = [], bullets = [], spawnT = 0;
+
+    if (gid === 'memory') {
+      const icons = ['🚀','🦁','🎮','⭐','💎','🔥','⚽','🤖','🦖','🌈'].slice(0, lvl===3?8:lvl===2?6:4);
+      let deck = icons.concat(icons).sort(() => Math.random() - 0.5).map((ic, i) => ({ ic, open:false, done:false, x:0, y:0 }));
+      let first = null, lock = false;
+      const cols = lvl === 3 ? 4 : 4;
+      const rows = Math.ceil(deck.length / cols);
+      cv.onclick = e => {
+        if (lock || !activeGame || activeGame.gid !== 'memory') return;
+        const r = cv.getBoundingClientRect();
+        const mx = (e.clientX - r.left) * (W / r.width), my = (e.clientY - r.top) * (H / r.height);
+        for (const c of deck) {
+          if (!c.done && !c.open && mx > c.x && mx < c.x + 110 && my > c.y && my < c.y + 80) {
+            c.open = true; beep(520, 0.08, 'sine');
+            if (!first) first = c;
+            else {
+              lock = true;
+              if (first.ic === c.ic) {
+                first.done = c.done = true; score += 10; first = null; lock = false;
+                beep(780, 0.12, 'triangle');
+                document.getElementById('activeGameScore').textContent = score;
+                if (deck.every(x => x.done)) finishGame(gid, score + Math.round(timeLeft), lvl);
+              } else {
+                setTimeout(() => { first.open = c.open = false; first = null; lock = false; }, 500);
+              }
+            }
+            break;
+          }
+        }
+      };
+      function loopMem(now) {
+        if (!activeGame) return;
+        const dt = (now - lastT) / 1000; lastT = now; timeLeft -= dt;
+        document.getElementById('activeGameTime').textContent = Math.max(0, Math.ceil(timeLeft));
+        ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, W, H);
+        deck.forEach((c, i) => {
+          const col = i % cols, row = Math.floor(i / cols);
+          c.x = 70 + col * 130; c.y = 70 + row * 95;
+          ctx.fillStyle = c.done ? '#14532d' : c.open ? '#1e293b' : '#334155';
+          ctx.fillRect(c.x, c.y, 110, 80);
+          ctx.strokeStyle = '#38bdf8'; ctx.strokeRect(c.x, c.y, 110, 80);
+          ctx.font = '38px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText((c.open || c.done) ? c.ic : '❓', c.x + 55, c.y + 42);
+        });
+        if (timeLeft <= 0) return finishGame(gid, score, lvl);
+        gameLoopId = requestAnimationFrame(loopMem);
+      }
+      gameLoopId = requestAnimationFrame(loopMem);
+      return;
+    }
+
+    cv.onclick = e => {
+      if (!activeGame) return;
+      const r = cv.getBoundingClientRect();
+      const mx = (e.clientX - r.left) * (W / r.width), my = (e.clientY - r.top) * (H / r.height);
+      if (gid === 'bubble' || gid === 'whack') {
+        for (let i = items.length - 1; i >= 0; i--) {
+          const it = items[i];
+          if (Math.hypot(mx - it.x, my - it.y) < it.r + 12) {
+            items.splice(i, 1); score += 5; beep(620, 0.08, 'triangle');
+            document.getElementById('activeGameScore').textContent = score;
+            break;
+          }
+        }
+      } else if (gid === 'space') {
+        bullets.push({ x: px, y: py - 18 }); beep(700, 0.06, 'square');
+      } else if (gid === 'rocket' || gid === 'dino') {
+        if (gid === 'rocket') py -= 52;
+        else if (py >= H - 65) py -= 130;
+      } else if (gid === 'penalty') {
+        const goalieX = W/2 + Math.sin(performance.now() * 0.003 * speedMult) * 140;
+        if (Math.abs(mx - goalieX) > 42 && mx > 120 && mx < W-120) {
+          score += 10; beep(760, 0.12, 'triangle');
+        } else beep(200, 0.15, 'sawtooth');
+        document.getElementById('activeGameScore').textContent = score;
+      }
+    };
+
+    function loop(now) {
+      if (!activeGame) return;
+      const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+      timeLeft -= dt;
+      document.getElementById('activeGameTime').textContent = Math.max(0, Math.ceil(timeLeft));
+      ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, W, H);
+
+      if (keys.ArrowLeft) px = Math.max(25, px - 340 * dt);
+      if (keys.ArrowRight) px = Math.min(W - 25, px + 340 * dt);
+      if (keys.action && gid === 'space' && spawnT > 0.18) { bullets.push({x:px,y:py-18}); }
+
+      spawnT += dt;
+      if (gid === 'space' || gid === 'gems') {
+        if (spawnT > (0.65 / speedMult)) {
+          spawnT = 0;
+          items.push({ x: 30 + Math.random()*(W-60), y: -20, vy: (150 + Math.random()*90)*speedMult, r: 18, bad: gid==='gems' && Math.random()<0.25 });
+        }
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(px - 28, py - 12, 56, 22);
+        bullets.forEach((b, i) => { b.y -= 480 * dt; ctx.fillStyle='#facc15'; ctx.fillRect(b.x-3, b.y, 6, 14); if (b.y < 0) bullets.splice(i,1); });
+        for (let i = items.length - 1; i >= 0; i--) {
+          const it = items[i]; it.y += it.vy * dt;
+          ctx.font = '28px sans-serif'; ctx.textAlign='center';
+          ctx.fillText(gid==='space'?'☄️':(it.bad?'💣':'💎'), it.x, it.y);
+          if (gid==='gems' && Math.abs(it.x-px)<36 && Math.abs(it.y-py)<26) {
+            score = Math.max(0, score + (it.bad ? -5 : 5));
+            beep(it.bad?200:700, 0.08, 'triangle'); items.splice(i,1);
+            document.getElementById('activeGameScore').textContent = score;
+          } else if (gid==='space') {
+            for (let j = bullets.length-1; j >= 0; j--) {
+              if (Math.hypot(bullets[j].x-it.x, bullets[j].y-it.y) < 26) {
+                items.splice(i,1); bullets.splice(j,1); score += 5; beep(520,0.08,'square');
+                document.getElementById('activeGameScore').textContent = score; break;
+              }
+            }
+          }
+          if (it && it.y > H+30) items.splice(i,1);
+        }
+      } else if (gid === 'bubble' || gid === 'whack') {
+        if (spawnT > (0.7 / speedMult)) {
+          spawnT = 0;
+          items.push({ x: 50+Math.random()*(W-100), y: 60+Math.random()*(H-120), r: 28, life: 1.8 / speedMult });
+        }
+        for (let i = items.length-1; i >= 0; i--) {
+          const it = items[i]; it.life -= dt;
+          ctx.font = '42px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+          ctx.fillText(gid==='bubble'?'🫧':'🤖', it.x, it.y);
+          if (it.life <= 0) items.splice(i,1);
+        }
+      } else if (gid === 'dino' || gid === 'rocket') {
+        py = Math.min(H - 50, py + (gid==='rocket'?160:280)*dt);
+        py = Math.max(30, py);
+        if (spawnT > (1.3 / speedMult)) {
+          spawnT = 0;
+          items.push({ x: W+20, y: gid==='dino'?H-50:(80+Math.random()*(H-160)), r: 24 });
+        }
+        ctx.font='36px sans-serif'; ctx.textAlign='center';
+        ctx.fillText(gid==='dino'?'🦖':'🚀', 110, py);
+        for (let i = items.length-1; i >= 0; i--) {
+          const it = items[i]; it.x -= 240 * speedMult * dt;
+          ctx.fillText(gid==='dino'?'🌵':'🚧', it.x, it.y);
+          if (Math.abs(it.x-110)<28 && Math.abs(it.y-py)<28) { items.splice(i,1); score = Math.max(0, score-2); beep(200,0.1,'sawtooth'); }
+          else if (it.x < -20) { items.splice(i,1); score += 5; document.getElementById('activeGameScore').textContent = score; }
+        }
+      } else if (gid === 'penalty') {
+        ctx.strokeStyle='#fff'; ctx.lineWidth=4; ctx.strokeRect(120, 80, W-240, 180);
+        const gx = W/2 + Math.sin(now * 0.003 * speedMult) * 140;
+        ctx.font='48px sans-serif'; ctx.textAlign='center';
+        ctx.fillText('🧤', gx, 180);
+        ctx.fillText('⚽', W/2, 400);
+        ctx.font='18px sans-serif'; ctx.fillStyle='#94a3b8';
+        ctx.fillText('Tap inside the goal where the keeper ISN\'T!', W/2, 45);
+      } else {
+        // Snake & Bricks fast playable arcade loop
+        if (spawnT > (0.8 / speedMult)) { spawnT = 0; items.push({ x: 40+Math.random()*(W-80), y: 40+Math.random()*(H-120), r: 18 }); }
+        ctx.fillStyle='#22c55e'; ctx.fillRect(px-22, py-22, 44, 44);
+        for (let i = items.length-1; i >= 0; i--) {
+          const it = items[i];
+          ctx.font='30px sans-serif'; ctx.textAlign='center';
+          ctx.fillText(gid==='snake'?'🍎':'🧱', it.x, it.y);
+          if (Math.hypot(it.x-px, it.y-py) < 36) {
+            items.splice(i,1); score += 5; beep(660,0.08,'triangle');
+            document.getElementById('activeGameScore').textContent = score;
+          }
+        }
+        if (keys.ArrowUp) py = Math.max(25, py - 300*dt);
+        if (keys.ArrowDown) py = Math.min(H-25, py + 300*dt);
+      }
+
+      if (timeLeft <= 0) return finishGame(gid, score, lvl);
+      gameLoopId = requestAnimationFrame(loop);
+    }
+    gameLoopId = requestAnimationFrame(loop);
+  }
+
+  // Event bindings
+  document.addEventListener('DOMContentLoaded', () => {
+    updateHeader();
+
+    document.getElementById('btnSound').onclick = () => { saveData.sound = !saveData.sound; persistSave(); };
+
+    document.querySelectorAll('.mode-tab').forEach(tab => {
+      tab.onclick = () => {
+        document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        playMode = tab.dataset.playmode;
+        document.getElementById('local2pBox').style.display = playMode === 'local2p' ? 'block' : 'none';
+        document.getElementById('onlineBox').style.display = playMode === 'online' ? 'block' : 'none';
+      };
+    });
+
+    document.querySelectorAll('#qModeChips .chip').forEach(c => {
+      c.onclick = () => {
+        document.querySelectorAll('#qModeChips .chip').forEach(x => x.classList.remove('active'));
+        c.classList.add('active'); qMode = c.dataset.qmode;
+      };
+    });
+
+    document.querySelectorAll('#topicChips .chip').forEach(c => {
+      c.onclick = () => {
+        document.querySelectorAll('#topicChips .chip').forEach(x => x.classList.remove('active'));
+        c.classList.add('active'); topic = c.dataset.topic;
+      };
+    });
+
+    document.getElementById('btnStartQuest').onclick = () => startQuiz(false);
+    document.getElementById('btnGoArcade').onclick = () => {
+      document.getElementById('resultBanner').style.display = 'none';
+      renderArcadeShop(); showScreen('screenArcade');
+    };
+    document.getElementById('btnBackHome').onclick = () => showScreen('screenHome');
+    document.getElementById('btnQuitQuiz').onclick = () => showScreen('screenHome');
+    document.getElementById('btnNextQ').onclick = nextQuestion;
+
+    // Online
+    document.getElementById('btnCreateRoom').onclick = createOnlineRoom;
+    document.getElementById('btnJoinRoom').onclick = joinOnlineRoom;
+    document.getElementById('btnLeaveRoom').onclick = leaveRoom;
+    document.getElementById('btnToggleReady').onclick = async () => {
+      if (!roomRef) return;
+      const snap = await roomRef.child('players/' + playerId + '/ready').once('value');
+      roomRef.child('players/' + playerId).update({ ready: !snap.val() });
+    };
+    document.getElementById('btnHostStart').onclick = () => {
+      if (roomRef && isHost) roomRef.update({ status: 'playing', seed: Math.floor(Math.random() * 1e9) });
+    };
+
+    // Game buttons
+    document.getElementById('btnExitGame').onclick = () => { stopGame(); renderArcadeShop(); showScreen('screenArcade'); };
+    document.getElementById('btnReplayGame').onclick = () => { if (activeGame) launchGame(activeGame.gid, activeGame.lvl); };
+
+    // Controls
+    window.addEventListener('keydown', e => { keys[e.key] = true; if (e.key === ' ') keys.action = true; });
+    window.addEventListener('keyup', e => { keys[e.key] = false; if (e.key === ' ') keys.action = false; });
+    const bindHold = (id, key) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('pointerdown', e => { e.preventDefault(); keys[key] = true; });
+      el.addEventListener('pointerup', () => keys[key] = false);
+      el.addEventListener('pointercancel', () => keys[key] = false);
+      el.addEventListener('pointerleave', () => keys[key] = false);
+    };
+    bindHold('tcLeft', 'ArrowLeft');
+    bindHold('tcRight', 'ArrowRight');
+    bindHold('tcAction', 'action');
+
+    // Save modal
+    document.getElementById('btnSaveModal').onclick = () => {
+      try {
+        const code = 'QP1:' + btoa(unescape(encodeURIComponent(JSON.stringify(saveData))));
+        document.getElementById('exportCodeBox').value = code;
+      } catch (e) {}
+      document.getElementById('saveModal').classList.add('active');
+    };
+    document.getElementById('btnCloseSaveModal').onclick = () => document.getElementById('saveModal').classList.remove('active');
+    document.getElementById('btnCopySave').onclick = () => {
+      const box = document.getElementById('exportCodeBox');
+      box.select();
+      try { navigator.clipboard.writeText(box.value); } catch (e) { document.execCommand('copy'); }
+      showToast('Save code copied!');
+    };
+    document.getElementById('btnImportSave').onclick = () => {
+      const raw = (document.getElementById('importCodeBox').value || '').trim();
+      if (!raw.startsWith('QP1:')) return showToast('Invalid code (must start with QP1:)');
+      try {
+        const parsed = JSON.parse(decodeURIComponent(escape(atob(raw.slice(4)))));
+        saveData = Object.assign({}, DEFAULT_SAVE, parsed);
         persistSave();
-        syncOnlineProgress(quizScore, qIndex + 1);
-        updateTurnBanner();
-        const pf = byId('progressFill'); if (pf) pf.style.width = `${((qIndex + 1) / 10) * 100}%`;
-        const nb = byId('nextBtn'); if (nb) nb.textContent = qIndex === 9 ? '🏆 Unlock All 10 Arcade Games!' : 'Next Question ➡️';
-        const nr = byId('nextRow'); if (nr) nr.classList.add('show');
-      }
+        showToast('Save restored!');
+        document.getElementById('saveModal').classList.remove('active');
+      } catch (e) { showToast('Could not read save code.'); }
+    };
 
-      function renderMatchBoard() {
-        const mb = byId('matchBoard');
-        const rows = byId('matchBoardRows');
-        if (!mb || !rows) return;
-        if (playerMode === 'online' && currentRoomCode) {
-          mb.classList.add('show');
-          const list = Object.values(roomPlayersMap || {}).sort((a, b) => ((b.score || 0) - (a.score || 0)) || ((b.lastGame || 0) - (a.lastGame || 0)));
-          rows.innerHTML = list.map((p, i) => `
-            <div class="mb-row ${i === 0 ? 'winner' : ''}">
-              <span>${i === 0 ? '👑 ' : ''}${p.avatar || '⚡'} ${p.name || 'Player'}</span>
-              <span>Quiz: ${p.score || 0}/10 • Game: ${p.lastGame || 0}</span>
-            </div>
-          `).join('');
-          return;
-        }
-        if (playerMode !== 'local2p') { mb.classList.remove('show'); return; }
-        mb.classList.add('show');
-        const list = localPlayers.slice().sort((a, b) => (b.score - a.score) || (b.lastGame - a.lastGame));
-        rows.innerHTML = list.map((p, i) => `
-          <div class="mb-row ${i === 0 ? 'winner' : ''}">
-            <span>${i === 0 ? '👑 ' : ''}${p.avatar} ${p.name}</span>
-            <span>Quiz: ${p.score} • Game: ${p.lastGame}</span>
-          </div>
-        `).join('');
-      }
-// ... existing code ...
-      function endArcadeRun(reason) {
-        stopActiveGame();
-        if (playerMode === 'local2p') localPlayers[activeGamePlayer].lastGame = gScore;
-        if (playerMode === 'online') {
-          onlineGameScore = gScore;
-          syncOnlineProgress(quizScore, 10, gScore);
-        }
-        const mult = LEVEL_MULT[currentLevel] || 1;
-// ... existing code ...
-        renderAvatars('p1Avatars', p1Avatar, v => { p1Avatar = v; });
-        renderAvatars('p2Avatars', p2Avatar, v => { p2Avatar = v; });
-        renderAvatars('onlineAvatars', onlineAvatar, v => { onlineAvatar = v; });
-        if (getFirebaseConfig()) setOnlineStatus('Firebase config loaded. Create or Join a room!');
-
-        // Top HUD, Save Modal & Firebase Modal
-        on('brandHomeBtn', 'click', () => showScreen('screenHome'));
-        on('btnOpenSaveModal', 'click', openSaveModal);
-        on('btnCloseSaveModal', 'click', closeSaveModal);
-        on('saveModalBackdrop', 'click', e => { if (e.target && e.target.id === 'saveModalBackdrop') closeSaveModal(); });
-        on('btnCopySaveCode', 'click', copyExportCode);
-        on('btnRestoreSaveCode', 'click', restoreFromSaveCode);
-
-        on('btnOpenFirebaseModal', 'click', openFirebaseModal);
-        on('btnCloseFirebaseModal', 'click', closeFirebaseModal);
-        on('firebaseModalBackdrop', 'click', e => { if (e.target && e.target.id === 'firebaseModalBackdrop') closeFirebaseModal(); });
-        on('btnSaveFirebaseConfig', 'click', saveFirebaseConfigFromModal);
-        on('btnClearFirebaseConfig', 'click', clearFirebaseConfigFromModal);
-
-        on('btnCreateRoom', 'click', () => createOrJoinRoom('create'));
-        on('btnJoinRoom', 'click', () => createOrJoinRoom('join'));
-        on('btnToggleReady', 'click', toggleOnlineReady);
-        on('btnLeaveRoom', 'click', () => leaveOnlineRoom(false));
-        on('btnHostStartRoom', 'click', hostStartSyncedQuest);
-        window.addEventListener('beforeunload', () => { leaveOnlineRoom(true); });
-        on('soundToggle', 'click', function () {
-// ... existing code ...
+    // Firebase modal
+    document.getElementById('btnOpenFbModal').onclick = () => {
+      document.getElementById('fbConfigInput').value = JSON.stringify(getActiveFbConfig(), null, 2);
+      document.getElementById('fbModal').classList.add('active');
+    };
+    document.getElementById('btnCloseFbModal').onclick = () => document.getElementById('fbModal').classList.remove('active');
+    document.getElementById('btnSaveFbConfig').onclick = () => {
+      try {
+        const parsed = JSON.parse(document.getElementById('fbConfigInput').value);
+        if (!parsed.databaseURL) return showToast('Config needs databaseURL!');
+        localStorage.setItem(FB_KEY, JSON.stringify(parsed));
+        fbReady = false; fbDb = null;
+        document.getElementById('fbModal').classList.remove('active');
+        showToast('Firebase config saved!');
+      } catch (e) { showToast('Invalid JSON format.'); }
+    };
+  });
+})();
+</script>
+</body>
+</html>
