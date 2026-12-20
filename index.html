@@ -181,6 +181,10 @@
         <div class="row" style="margin-bottom:10px;">
           <input id="onlineName" type="text" value="" maxlength="14" placeholder="Enter your name..." style="flex:1;" />
         </div>
+        <div class="chip-grid" id="onlineStyleChips" style="margin:6px 0 12px;">
+          <button class="chip active" data-style="coop" type="button">🤝 Team Co-op (Shared Score)</button>
+          <button class="chip" data-style="versus" type="button">⚔️ Versus (Race)</button>
+        </div>
         <div class="row">
           <button class="btn good" id="btnCreateRoom" type="button">Create Online Room</button>
           <input id="joinCodeInput" type="text" maxlength="4" placeholder="CODE" style="width:100px; text-transform:uppercase; text-align:center; font-weight:900; letter-spacing:2px;" />
@@ -217,7 +221,8 @@
   <!-- ONLINE LOBBY SCREEN -->
   <section id="screenLobby" class="screen">
     <div class="card" style="text-align:center;">
-      <h2>Online Room Lobby</h2>
+      <h2 id="lobbyTitle">Online Room Lobby</h2>
+      <div class="pill gold" id="lobbyModeBadge" style="margin-bottom:8px;">🤝 Team Co-op</div>
       <p class="muted">Share this 4-letter code with a friend on another device:</p>
       <div class="room-code" id="lobbyRoomCode">----</div>
       <div class="row" style="justify-content:center; margin-top:12px;">
@@ -242,6 +247,12 @@
         <span class="pill gold">Score: <span id="quizScore">0</span></span>
       </div>
       <div class="progress-wrap"><div class="progress-bar" id="quizProgress"></div></div>
+      <div id="coopQuizBar" style="display:none; background:#0f172a; border:1px solid rgba(56,189,248,0.3); border-radius:10px; padding:8px 12px; margin-bottom:10px;">
+        <div class="row" style="justify-content:space-between; font-size:0.85rem; font-weight:700;">
+          <span>🤝 Team Score: <span id="coopTeamScore" style="color:#facc15;">0</span> / <span id="coopTeamGoal">15</span></span>
+          <span id="coopTeammatesStatus">Waiting for team...</span>
+        </div>
+      </div>
       <div class="muted" id="quizCategory">Topic</div>
       <h2 id="quizQuestion">Loading...</h2>
       <div class="options" id="quizOptions"></div>
@@ -640,6 +651,8 @@ window.QUEST_FIREBASE_CONFIG = {
   let playerId = 'p_' + Math.random().toString(36).slice(2, 8);
   let isHost = false;
   let roomRef = null;
+  let onlineStyle = 'coop'; // 'coop' or 'versus'
+  let activeRoomStyle = 'versus';
 
   function showScreen(id) {
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -713,6 +726,7 @@ window.QUEST_FIREBASE_CONFIG = {
       if (!nick) { status.textContent = 'Enter your name above before creating a room.'; return; }
       await roomRef.set({
         status: 'lobby',
+        matchStyle: onlineStyle,
         seed: Math.floor(Math.random() * 1e9),
         qMode, topic,
         createdAt: Date.now()
@@ -763,16 +777,45 @@ window.QUEST_FIREBASE_CONFIG = {
       const data = snap.val();
       if (!data) return;
       const list = document.getElementById('lobbyPlayers');
+      activeRoomStyle = data.matchStyle || 'versus';
+      const isCoop = activeRoomStyle === 'coop';
+      const badge = document.getElementById('lobbyModeBadge');
+      if (badge) badge.textContent = isCoop ? '🤝 Team Co-op (Shared Score)' : '⚔️ Versus (Race)';
+
       const players = data.players ? Object.values(data.players) : [];
       list.innerHTML = players.map(p =>
         `<div class="player-item"><span>${p.host?'👑 ':''}${p.name}</span><span>${p.ready?'✅ Ready':'⏳ Waiting'}</span></div>`
       ).join('');
+
+      const teamQuiz = players.reduce((s, p) => s + (p.score || 0), 0);
+      const teamArcade = players.reduce((s, p) => s + (p.arcade || 0), 0);
+      const teamGoal = Math.max(10, players.length * 7);
+
+      const coopBar = document.getElementById('coopQuizBar');
+      if (coopBar) {
+        coopBar.style.display = (isCoop && roomRef) ? 'block' : 'none';
+        document.getElementById('coopTeamScore').textContent = teamQuiz;
+        document.getElementById('coopTeamGoal').textContent = teamGoal;
+        const doneCount = players.filter(p => (p.progress || 0) >= 10).length;
+        document.getElementById('coopTeammatesStatus').textContent = `${players.length} players • ${doneCount}/${players.length} finished`;
+      }
+
       const lb = document.getElementById('onlineLeaderboard');
       if (lb) {
-        const sorted = players.slice().sort((a,b) => (b.score||0) - (a.score||0));
-        lb.innerHTML = sorted.map((p, i) =>
-          `<div class="player-item"><span>#${i+1} ${p.name} (${p.progress||0}/10)</span><span>Quiz: ${p.score||0} • Arcade: ${p.arcade||0}</span></div>`
-        ).join('');
+        if (isCoop) {
+          const hitGoal = teamQuiz >= teamGoal;
+          lb.innerHTML = `<div class="player-item" style="border:1px solid #facc15; background:rgba(250,204,21,0.1);">
+            <span>🤝 <strong>TEAM TOTAL</strong> ${hitGoal ? '🏆 GOAL HIT!' : ''}</span>
+            <span>Quiz: ${teamQuiz}/${teamGoal} • Arcade: ${teamArcade}</span>
+          </div>` + players.map(p =>
+            `<div class="player-item"><span>${p.name} (${p.progress||0}/10)</span><span>+${p.score||0} Quiz • +${p.arcade||0} Arcade</span></div>`
+          ).join('');
+        } else {
+          const sorted = players.slice().sort((a,b) => (b.score||0) - (a.score||0));
+          lb.innerHTML = sorted.map((p, i) =>
+            `<div class="player-item"><span>#${i+1} ${p.name} (${p.progress||0}/10)</span><span>Quiz: ${p.score||0} • Arcade: ${p.arcade||0}</span></div>`
+          ).join('');
+        }
       }
       if (data.status === 'playing' && document.getElementById('screenLobby').classList.contains('active')) {
         currentQuestions = buildSyncedQuestionSet(data.qMode || 'mix', data.topic || 'All', data.seed);
@@ -888,6 +931,11 @@ window.QUEST_FIREBASE_CONFIG = {
         const n1 = document.getElementById('p1Name').value || 'P1';
         const n2 = document.getElementById('p2Name').value || 'P2';
         document.getElementById('resultSummary').textContent = `${n1}: ${pScores[0]} • ${n2}: ${pScores[1]} — Bonus +${bonus}🪙`;
+      } else if (roomRef && activeRoomStyle === 'coop') {
+        const coopBonus = 15;
+        saveData.coins = (saveData.coins || 0) + coopBonus;
+        persistSave();
+        document.getElementById('resultSummary').textContent = `Team Co-op complete! You earned +${quizScore*10 + bonus + coopBonus}🪙 (includes +${coopBonus}🪙 teamwork bonus)!`;
       } else {
         document.getElementById('resultSummary').textContent = `You earned +${quizScore*10 + bonus}🪙 coins! Pick an arcade game below.`;
       }
@@ -1180,6 +1228,13 @@ window.QUEST_FIREBASE_CONFIG = {
         playMode = tab.dataset.playmode;
         document.getElementById('local2pBox').style.display = playMode === 'local2p' ? 'block' : 'none';
         document.getElementById('onlineBox').style.display = playMode === 'online' ? 'block' : 'none';
+      };
+    });
+
+    document.querySelectorAll('#onlineStyleChips .chip').forEach(c => {
+      c.onclick = () => {
+        document.querySelectorAll('#onlineStyleChips .chip').forEach(x => x.classList.remove('active'));
+        c.classList.add('active'); onlineStyle = c.dataset.style;
       };
     });
 
