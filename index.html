@@ -153,6 +153,7 @@
     <span class="pill">⭐ <span id="statStars">0</span></span>
     <span class="pill">🏆 <span id="statAchCount">0</span></span>
     <button class="icon-btn" id="btnLeaderboard" type="button">🥇 Board</button>
+    <button class="icon-btn" id="btnFriends" type="button">👥 Friends</button>
     <button class="icon-btn" id="btnAchievements" type="button">🏅 Badges</button>
     <button class="icon-btn" id="btnSaveModal" type="button" title="Auto-saving enabled">☁️ Saved</button>
     <button class="icon-btn" id="btnSound" type="button">🔊</button>
@@ -343,6 +344,10 @@
   <div class="modal">
     <h2>🥇 Friends Leaderboard</h2>
     <p class="muted">Live rankings across everyone who plays on this link. Auto-updates whenever a quest or game finishes!</p>
+    <div class="chip-grid" id="lbFilterChips" style="margin:6px 0 10px;">
+      <button class="chip active" data-lbfilter="all" type="button">🌍 Everyone</button>
+      <button class="chip" data-lbfilter="friends" type="button">👥 Friends Only</button>
+    </div>
     <div id="globalLbList" class="player-list">Loading leaderboard...</div>
     <div class="row" style="justify-content:space-between; margin-top:12px;">
       <button class="btn secondary" id="btnRefreshLb" type="button">↻ Refresh</button>
@@ -359,6 +364,23 @@
     <div id="achList" class="player-list"></div>
     <div class="row" style="justify-content:flex-end; margin-top:12px;">
       <button class="btn secondary" id="btnCloseAchModal" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- FRIENDS LIST MODAL -->
+<div class="modal-backdrop" id="friendsModal">
+  <div class="modal">
+    <h2>👥 Friends List</h2>
+    <p class="muted">Add friends by name so you can see their live stats and filter the leaderboard to just your crew!</p>
+    <div class="row" style="margin-bottom:12px;">
+      <input id="addFriendInput" type="text" maxlength="14" placeholder="Friend's name (e.g. Sam)" style="flex:1;" />
+      <button class="btn good" id="btnAddFriend" type="button">+ Add</button>
+    </div>
+    <div id="friendsListEl" class="player-list"></div>
+    <div class="row" style="justify-content:space-between; margin-top:12px;">
+      <button class="btn secondary" id="btnRefreshFriends" type="button">↻ Refresh Stats</button>
+      <button class="btn secondary" id="btnCloseFriendsModal" type="button">Close</button>
     </div>
   </div>
 </div>
@@ -393,6 +415,7 @@ window.QUEST_FIREBASE_CONFIG = {
     questsCompleted: 0,
     bossesDefeated: 0,
     achievements: {},
+    friends: [],
     sound: true,
     highScores: {},
     unlockedLevels: {},
@@ -588,17 +611,33 @@ window.QUEST_FIREBASE_CONFIG = {
     }).join('');
   }
 
+  let lbFilter = 'all';
+
+  function isFriendName(name) {
+    if (!name) return false;
+    const low = name.trim().toLowerCase();
+    const myName = (saveData.profileName || saveData.nickname || '').trim().toLowerCase();
+    if (myName && low === myName) return true;
+    return (saveData.friends || []).some(f => f.trim().toLowerCase() === low);
+  }
+
   async function renderGlobalLeaderboard() {
     const el = document.getElementById('globalLbList');
     if (!el) return;
-    el.innerHTML = '<div class="muted">Loading friends leaderboard...</div>';
+    el.innerHTML = '<div class="muted">Loading leaderboard...</div>';
     try {
       const db = await ensureFirebase();
       const snap = await db.ref('leaderboard').once('value');
       const data = snap.val() || {};
-      const rows = Object.values(data).sort((a, b) => (b.stars || 0) - (a.stars || 0) || (b.coins || 0) - (a.coins || 0)).slice(0, 20);
+      let rows = Object.values(data).sort((a, b) => (b.stars || 0) - (a.stars || 0) || (b.coins || 0) - (a.coins || 0));
+      if (lbFilter === 'friends') {
+        rows = rows.filter(p => isFriendName(p.name));
+      }
+      rows = rows.slice(0, 20);
       if (rows.length === 0) {
-        el.innerHTML = '<div class="muted">No scores yet—finish a quest to claim #1!</div>';
+        el.innerHTML = lbFilter === 'friends'
+          ? '<div class="muted">No friends on the board yet—add them in 👥 Friends!</div>'
+          : '<div class="muted">No scores yet—finish a quest to claim #1!</div>';
         return;
       }
       el.innerHTML = rows.map((p, i) => {
@@ -611,6 +650,43 @@ window.QUEST_FIREBASE_CONFIG = {
     } catch (e) {
       el.innerHTML = '<div class="muted">Could not load leaderboard right now (check connection).</div>';
     }
+  }
+
+  async function renderFriendsModal() {
+    const el = document.getElementById('friendsListEl');
+    if (!el) return;
+    const list = saveData.friends || [];
+    if (list.length === 0) {
+      el.innerHTML = '<div class="muted">No friends added yet. Type a friend\'s name above and tap + Add!</div>';
+      return;
+    }
+    el.innerHTML = '<div class="muted">Loading friends...</div>';
+    let boardRows = [];
+    try {
+      const db = await ensureFirebase();
+      const snap = await db.ref('leaderboard').once('value');
+      boardRows = Object.values(snap.val() || {});
+    } catch (e) {}
+
+    el.innerHTML = list.map((fname, idx) => {
+      const match = boardRows.find(p => (p.name || '').trim().toLowerCase() === fname.trim().toLowerCase());
+      const stats = match
+        ? `⭐ ${match.stars || 0} • 🪙 ${match.coins || 0} • 👾 ${match.bosses || 0}`
+        : 'Not played yet';
+      return `<div class="player-item">
+        <div><strong>👤 ${fname}</strong><div class="muted" style="font-size:0.78rem; margin:2px 0 0;">${stats}</div></div>
+        <button class="icon-btn" data-rmfriend="${idx}" type="button" title="Remove">✕</button>
+      </div>`;
+    }).join('');
+
+    el.querySelectorAll('button[data-rmfriend]').forEach(btn => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.rmfriend);
+        saveData.friends.splice(i, 1);
+        persistSave();
+        renderFriendsModal();
+      };
+    });
   }
 
   function updateHeader() {
@@ -1556,6 +1632,37 @@ window.QUEST_FIREBASE_CONFIG = {
     bindHold('tcLeft', 'ArrowLeft');
     bindHold('tcRight', 'ArrowRight');
     bindHold('tcAction', 'action');
+
+    // Friends modal
+    document.getElementById('btnFriends').onclick = () => {
+      renderFriendsModal();
+      document.getElementById('friendsModal').classList.add('active');
+    };
+    document.getElementById('btnCloseFriendsModal').onclick = () => document.getElementById('friendsModal').classList.remove('active');
+    document.getElementById('btnRefreshFriends').onclick = renderFriendsModal;
+    document.getElementById('btnAddFriend').onclick = () => {
+      const inp = document.getElementById('addFriendInput');
+      const name = (inp.value || '').trim().slice(0, 14);
+      if (!name) return showToast('Type a friend\'s name first!');
+      if (!saveData.friends) saveData.friends = [];
+      if (saveData.friends.some(f => f.toLowerCase() === name.toLowerCase())) {
+        return showToast(name + ' is already on your list!');
+      }
+      saveData.friends.push(name);
+      inp.value = '';
+      persistSave();
+      showToast('Added ' + name + '!');
+      renderFriendsModal();
+    };
+
+    document.querySelectorAll('#lbFilterChips .chip').forEach(c => {
+      c.onclick = () => {
+        document.querySelectorAll('#lbFilterChips .chip').forEach(x => x.classList.remove('active'));
+        c.classList.add('active');
+        lbFilter = c.dataset.lbfilter;
+        renderGlobalLeaderboard();
+      };
+    });
 
     // Leaderboard & Achievements modals
     document.getElementById('btnLeaderboard').onclick = () => {
