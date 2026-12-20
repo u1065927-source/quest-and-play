@@ -1,0 +1,2363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Quest &amp; Play! Trivia &amp; 10-Game Arcade</title>
+  <style>
+    :root {
+      --card-bg: rgba(255, 255, 255, 0.97);
+      --text-dark: #1e293b;
+      --text-muted: #64748b;
+      --radius-lg: 24px;
+      --shadow-card: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 0 4px rgba(255, 255, 255, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: "Trebuchet MS", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 20% 20%, #4f46e5 0%, #1e1b4b 45%, #0f172a 100%);
+      color: var(--text-dark);
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* Non-blocking decorative layers */
+    .bg-stars, #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+    }
+    .bg-stars { overflow: hidden; z-index: 0; }
+    #confettiCanvas { z-index: 99; }
+
+    .bg-star {
+      position: absolute;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.72);
+      animation: twinkle 3s infinite ease-in-out alternate;
+    }
+    @keyframes twinkle {
+      0% { opacity: 0.25; transform: scale(0.8); }
+      100% { opacity: 1; transform: scale(1.25); }
+    }
+
+    .app-container {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 940px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 100vh;
+    }
+
+    /* Top HUD Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.82);
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      padding: 8px 14px;
+      color: #fff;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+      flex-wrap: wrap;
+    }
+
+    .brand-mini {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 900;
+      font-size: 1.05rem;
+      cursor: pointer;
+    }
+    .brand-mini span {
+      background: linear-gradient(90deg, #fde047, #fb923c);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .stats-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #fff;
+    }
+    .coin-pill {
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.25), rgba(245, 158, 11, 0.18));
+      border-color: rgba(253, 224, 71, 0.55);
+      color: #fde047;
+    }
+    .save-pill-btn {
+      background: rgba(56, 189, 248, 0.22);
+      border: 2px solid rgba(125, 211, 252, 0.55);
+      color: #e0f2fe;
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.78rem;
+      font-weight: 900;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .save-pill-btn:active { transform: scale(0.94); }
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.15);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      border-radius: 999px;
+      width: 36px;
+      height: 36px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 1rem;
+      touch-action: manipulation;
+    }
+    .icon-btn:active { transform: scale(0.92); }
+
+    /* Screens */
+    .screen {
+      display: none;
+      background: var(--card-bg);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+      animation: popIn 0.22s ease;
+    }
+    .screen.active { display: block; }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: translateY(10px) scale(0.98); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* Home */
+    .hero { text-align: center; margin-bottom: 14px; }
+    .hero-badge {
+      display: inline-block;
+      background: linear-gradient(135deg, #fde047, #f97316);
+      color: #451a03;
+      font-weight: 900;
+      font-size: 0.75rem;
+      padding: 5px 14px;
+      border-radius: 999px;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      box-shadow: 0 4px 0 #c2410c;
+      margin-bottom: 8px;
+    }
+    .hero h1 {
+      margin: 4px 0 6px;
+      font-size: clamp(1.9rem, 5.5vw, 2.9rem);
+      font-weight: 900;
+      line-height: 1.05;
+      background: linear-gradient(135deg, #2563eb, #9333ea, #ec4899);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p {
+      margin: 0 auto;
+      max-width: 600px;
+      color: var(--text-muted);
+      font-size: 0.94rem;
+      font-weight: 600;
+    }
+
+    /* Chunky 3D Buttons */
+    .btn-chunky {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 13px 16px;
+      border: none;
+      border-radius: 16px;
+      font-size: 0.98rem;
+      font-weight: 900;
+      cursor: pointer;
+      color: #fff;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      touch-action: manipulation;
+    }
+    .btn-chunky:active { transform: translateY(3px); }
+    .btn-gold { background: linear-gradient(180deg, #fbbf24, #f59e0b); color: #451a03; box-shadow: 0 5px 0 #b45309; }
+    .btn-green { background: linear-gradient(180deg, #34d399, #10b981); box-shadow: 0 5px 0 #047857; }
+    .btn-blue { background: linear-gradient(180deg, #60a5fa, #3b82f6); box-shadow: 0 5px 0 #1d4ed8; }
+    .btn-purple { background: linear-gradient(180deg, #a78bfa, #7c3aed); box-shadow: 0 5px 0 #5b21b6; }
+    .btn-pink { background: linear-gradient(180deg, #f472b6, #ec4899); box-shadow: 0 5px 0 #be185d; }
+    .btn-slate { background: linear-gradient(180deg, #64748b, #475569); box-shadow: 0 5px 0 #334155; }
+
+    /* Player Tabs */
+    .player-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 14px 0 12px;
+    }
+    @media (max-width: 560px) { .player-tabs { grid-template-columns: 1fr; } }
+    .ptab-btn {
+      background: #f1f5f9;
+      border: 3px solid #cbd5e1;
+      border-radius: 16px;
+      padding: 11px 10px;
+      font-weight: 900;
+      font-size: 0.86rem;
+      color: #334155;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .ptab-btn.active {
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      border-color: #312e81;
+      color: #fff;
+      box-shadow: 0 4px 0 #312e81;
+    }
+
+    .setup-panel {
+      display: none;
+      background: linear-gradient(135deg, #fefce8, #fff7ed);
+      border: 3px solid #fde047;
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .setup-panel.show { display: block; }
+    .setup-panel.online-style {
+      background: linear-gradient(135deg, #eff6ff, #f5f3ff);
+      border-color: #93c5fd;
+    }
+    .p-setup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 560px) { .p-setup-grid { grid-template-columns: 1fr; } }
+    .p-card {
+      background: #fff;
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .p-card label { font-size: 0.78rem; font-weight: 900; color: #475569; text-transform: uppercase; }
+    .text-input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 2px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: #0f172a;
+      user-select: text;
+    }
+    .avatar-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .av-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 2px solid #cbd5e1;
+      background: #f8fafc;
+      font-size: 1.15rem;
+      cursor: pointer;
+    }
+    .av-btn.selected { border-color: #f59e0b; background: #fef3c7; transform: scale(1.08); }
+
+    /* Question Mode Selector */
+    .mode-bar {
+      background: linear-gradient(135deg, #eff6ff, #f5f3ff);
+      border: 2px solid #c7d2fe;
+      border-radius: 18px;
+      padding: 12px 14px;
+      margin: 12px 0 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .mode-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .mode-label { font-weight: 900; font-size: 0.86rem; color: #1e1b4b; }
+    .toggle-pill {
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: none;
+      font-weight: 900;
+      font-size: 0.78rem;
+      cursor: pointer;
+      color: #fff;
+      background: linear-gradient(135deg, #10b981, #059669);
+      box-shadow: 0 3px 0 #047857;
+    }
+    .toggle-pill.off { background: linear-gradient(135deg, #64748b, #475569); box-shadow: 0 3px 0 #334155; }
+    .mode-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    @media (max-width: 560px) { .mode-pills { grid-template-columns: 1fr; } }
+    .mode-btn {
+      background: #fff;
+      border: 2px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 9px 8px;
+      font-weight: 800;
+      font-size: 0.78rem;
+      color: #334155;
+      cursor: pointer;
+      text-align: center;
+    }
+    .mode-btn.selected {
+      background: #4f46e5;
+      border-color: #3730a3;
+      color: #fff;
+      box-shadow: 0 3px 0 #312e81;
+    }
+
+    .section-title {
+      font-size: 0.82rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-muted);
+      margin: 14px 0 8px;
+      text-align: center;
+    }
+    .topic-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+    .topic-card {
+      background: #f8fafc;
+      border: 3px solid #e2e8f0;
+      border-radius: 15px;
+      padding: 10px 6px;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .topic-card.selected {
+      border-color: #f59e0b;
+      background: #fef3c7;
+      box-shadow: 0 4px 0 #d97706;
+    }
+    .topic-emoji { font-size: 1.7rem; line-height: 1; }
+    .topic-name { font-weight: 900; font-size: 0.78rem; color: var(--text-dark); }
+
+    .home-stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 14px;
+    }
+    @media (max-width: 560px) { .home-stats { grid-template-columns: repeat(2, 1fr); } }
+    .stat-box {
+      background: linear-gradient(180deg, #f8fafc, #f1f5f9);
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 9px 6px;
+      text-align: center;
+    }
+    .stat-box .num { font-size: 1.2rem; font-weight: 900; color: #1e293b; }
+    .stat-box .lbl { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; color: #64748b; }
+
+    /* Quiz */
+    .turn-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 16px;
+      margin-bottom: 12px;
+      font-weight: 900;
+      color: #fff;
+      flex-wrap: wrap;
+    }
+    .turn-banner.show { display: flex; }
+    .turn-banner.p1 { background: linear-gradient(135deg, #2563eb, #4f46e5); }
+    .turn-banner.p2 { background: linear-gradient(135deg, #ec4899, #db2777); }
+    .mini-scores { display: flex; gap: 8px; flex-wrap: wrap; }
+    .mini-score-pill { background: rgba(255, 255, 255, 0.22); border-radius: 999px; padding: 4px 10px; font-size: 0.82rem; }
+
+    .quiz-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .q-counter { font-weight: 900; color: #334155; }
+    .q-streak {
+      background: #fef3c7;
+      color: #b45309;
+      border: 2px solid #fcd34d;
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-weight: 900;
+      font-size: 0.82rem;
+    }
+    .progress-track {
+      width: 100%;
+      height: 13px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 14px;
+      border: 2px solid #cbd5e1;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3b82f6, #8b5cf6, #ec4899);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+    .q-category-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #e0e7ff;
+      color: #3730a3;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .q-text { font-size: clamp(1.15rem, 3.3vw, 1.45rem); font-weight: 900; color: #0f172a; line-height: 1.3; margin: 0 0 14px; }
+    .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 560px) { .options-grid { grid-template-columns: 1fr; } }
+    .opt-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      background: #f8fafc;
+      border: 3px solid #cbd5e1;
+      border-radius: 15px;
+      padding: 12px 14px;
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: #1e293b;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #cbd5e1;
+      touch-action: manipulation;
+    }
+    .opt-letter {
+      flex-shrink: 0;
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: #e2e8f0;
+      color: #334155;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 0.85rem;
+    }
+    .opt-btn.correct { background: #d1fae5; border-color: #10b981; box-shadow: 0 4px 0 #059669; color: #065f46; }
+    .opt-btn.correct .opt-letter { background: #10b981; color: #fff; }
+    .opt-btn.wrong { background: #fee2e2; border-color: #ef4444; box-shadow: 0 4px 0 #b91c1c; color: #991b1b; }
+    .opt-btn.wrong .opt-letter { background: #ef4444; color: #fff; }
+    .opt-btn:disabled { cursor: default; opacity: 0.95; }
+
+    .feedback-box {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 15px;
+      font-weight: 700;
+      display: none;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .feedback-box.show { display: flex; }
+    .feedback-box.good { background: #ecfdf5; border: 2px solid #6ee7b7; color: #065f46; }
+    .feedback-box.oops { background: #fff7ed; border: 2px solid #fdba74; color: #9a3412; }
+    .next-row { margin-top: 12px; display: none; }
+    .next-row.show { display: block; }
+
+    /* Reward & Arcade */
+    .reward-banner { text-align: center; padding: 4px 0 10px; }
+    .score-circle {
+      width: 102px;
+      height: 102px;
+      margin: 0 auto 8px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #fde047, #f59e0b);
+      border: 6px solid #fff;
+      box-shadow: 0 10px 25px rgba(245, 158, 11, 0.4);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #451a03;
+    }
+    .score-circle .big { font-size: 1.85rem; font-weight: 900; line-height: 1; }
+    .score-circle .small { font-size: 0.7rem; font-weight: 900; text-transform: uppercase; }
+    .bonus-pill-row { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+    .bonus-pill {
+      background: #f0fdf4;
+      border: 2px solid #86efac;
+      color: #166534;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-weight: 900;
+      font-size: 0.82rem;
+    }
+    .coin-earn-badge {
+      background: #fef9c3;
+      border: 2px solid #facc15;
+      color: #854d0e;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-weight: 900;
+      font-size: 0.82rem;
+    }
+    .shop-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: linear-gradient(135deg, #1e1b4b, #312e81);
+      color: #fff;
+      border: 2px solid #fbbf24;
+      border-radius: 16px;
+      padding: 10px 14px;
+      margin: 10px 0 12px;
+      font-weight: 800;
+      font-size: 0.86rem;
+    }
+    .shop-coins { color: #fde047; font-size: 1.05rem; font-weight: 900; }
+
+    .match-board {
+      display: none;
+      background: #0f172a;
+      color: #fff;
+      border-radius: 16px;
+      padding: 12px;
+      margin: 10px 0 14px;
+    }
+    .match-board.show { display: block; }
+    .mb-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      margin-top: 6px;
+      font-weight: 800;
+    }
+    .mb-row.winner { background: linear-gradient(90deg, rgba(251, 191, 36, 0.3), rgba(245, 158, 11, 0.15)); border: 1px solid #fbbf24; }
+
+    .game-choice-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 480px) { .game-choice-grid { grid-template-columns: repeat(2, 1fr); } }
+    .game-card {
+      background: linear-gradient(180deg, #1e293b, #0f172a);
+      color: #fff;
+      border: 3px solid #334155;
+      border-radius: 16px;
+      padding: 12px 8px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .game-card .g-icon { font-size: 2.1rem; line-height: 1.05; }
+    .game-card h3 { margin: 2px 0; font-size: 0.9rem; color: #fde047; }
+    .game-card p { margin: 0; font-size: 0.7rem; color: #cbd5e1; }
+    .game-best {
+      margin-top: 2px;
+      background: rgba(255, 255, 255, 0.12);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 900;
+      color: #7dd3fc;
+    }
+    .lvl-row { display: flex; gap: 4px; width: 100%; margin-top: 6px; }
+    .lvl-btn {
+      flex: 1;
+      border: 2px solid #475569;
+      background: #0f172a;
+      color: #cbd5e1;
+      border-radius: 9px;
+      padding: 5px 2px;
+      font-size: 0.64rem;
+      font-weight: 900;
+      cursor: pointer;
+      touch-action: manipulation;
+      line-height: 1.15;
+    }
+    .lvl-btn.active { background: #10b981; border-color: #6ee7b7; color: #022c22; }
+    .lvl-btn.active.lv2 { background: #f59e0b; border-color: #fde047; color: #451a03; }
+    .lvl-btn.active.lv3 { background: #ec4899; border-color: #f9a8d4; color: #fff; }
+    .lvl-btn.locked { background: #1e293b; border-color: #64748b; color: #fde047; }
+    .play-game-btn {
+      width: 100%;
+      margin-top: 6px;
+      padding: 8px 6px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #3b82f6, #2563eb);
+      color: #fff;
+      font-weight: 900;
+      font-size: 0.78rem;
+      cursor: pointer;
+      box-shadow: 0 3px 0 #1d4ed8;
+    }
+
+    /* Arcade Stage */
+    .arcade-hud {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 16px 16px 0 0;
+      font-weight: 900;
+      font-size: 0.88rem;
+      flex-wrap: wrap;
+    }
+    .arcade-wrap {
+      width: 100%;
+      border-radius: 0 0 16px 16px;
+      overflow: hidden;
+      background: #020617;
+      border: 3px solid #1e293b;
+      border-top: none;
+    }
+    #gameCanvas { display: block; width: 100%; height: auto; touch-action: none; cursor: pointer; }
+    .arcade-hint { text-align: center; font-size: 0.8rem; font-weight: 800; color: #475569; margin: 8px 0 0; }
+    .touch-controls { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+    .t-btn {
+      min-width: 68px;
+      height: 52px;
+      padding: 0 16px;
+      border-radius: 14px;
+      border: none;
+      background: linear-gradient(180deg, #334155, #1e293b);
+      color: #fff;
+      font-size: 1.2rem;
+      font-weight: 900;
+      box-shadow: 0 4px 0 #0f172a;
+      cursor: pointer;
+    }
+    .t-action { background: linear-gradient(180deg, #fb7185, #e11d48); box-shadow: 0 4px 0 #9f1239; font-size: 0.92rem; }
+    .dpad-grid { display: none; grid-template-columns: repeat(3, 58px); gap: 6px; justify-content: center; margin-top: 10px; }
+    .dpad-grid.show { display: grid; }
+
+    .gameover-panel {
+      display: none;
+      text-align: center;
+      margin-top: 12px;
+      padding: 15px;
+      background: #f8fafc;
+      border: 3px solid #e2e8f0;
+      border-radius: 16px;
+    }
+    .gameover-panel.show { display: block; }
+    .go-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 9px; margin-top: 12px; }
+
+    /* Save Modal (hidden with display:none and pointer-events:none) */
+    .save-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.78);
+      z-index: 150;
+      display: none;
+      pointer-events: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    .save-modal-backdrop.show {
+      display: flex;
+      pointer-events: auto;
+    }
+    .save-modal {
+      width: 100%;
+      max-width: 480px;
+      background: #fff;
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5), 0 0 0 4px rgba(251, 191, 36, 0.45);
+      color: #1e293b;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .save-modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .save-modal-head h2 { margin: 0; font-size: 1.2rem; font-weight: 900; color: #1e1b4b; }
+    .save-close-btn { width: 34px; height: 34px; border-radius: 999px; border: 2px solid #cbd5e1; background: #f1f5f9; color: #334155; font-weight: 900; cursor: pointer; }
+    .save-section { background: #f8fafc; border: 2px solid #e2e8f0; border-radius: 16px; padding: 12px; margin-bottom: 12px; }
+    .save-section h3 { margin: 0 0 4px; font-size: 0.92rem; font-weight: 900; }
+    .save-section p { margin: 0 0 8px; font-size: 0.78rem; color: #64748b; font-weight: 700; }
+    .save-textarea {
+      width: 100%;
+      min-height: 76px;
+      padding: 10px;
+      border-radius: 12px;
+      border: 2px solid #cbd5e1;
+      background: #fff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.75rem;
+      color: #0f172a;
+      margin-bottom: 8px;
+      user-select: text;
+      word-break: break-all;
+    }
+    .save-feedback { margin-top: 8px; font-size: 0.8rem; font-weight: 800; min-height: 18px; }
+    .save-feedback.ok { color: #059669; }
+    .save-feedback.err { color: #dc2626; }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #fde047;
+      border: 2px solid #f59e0b;
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-weight: 900;
+      font-size: 0.9rem;
+      z-index: 200;
+      display: none;
+      pointer-events: none;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    }
+    .toast.show { display: block; }
+
+    .footer-note { text-align: center; color: rgba(255, 255, 255, 0.58); font-size: 0.74rem; margin-top: auto; padding-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <div class="bg-stars" id="bgStars"></div>
+  <canvas id="confettiCanvas"></canvas>
+  <div class="toast" id="toastMsg"></div>
+
+  <!-- Save Code Backup & Restore Modal -->
+  <div class="save-modal-backdrop" id="saveModalBackdrop" aria-hidden="true">
+    <div class="save-modal" role="dialog" aria-modal="true" aria-labelledby="saveModalTitle">
+      <div class="save-modal-head">
+        <h2 id="saveModalTitle">💾 Save Code Backup &amp; Restore</h2>
+        <button type="button" class="save-close-btn" id="btnCloseSaveModal" title="Close">✕</button>
+      </div>
+      <div class="save-section">
+        <h3>📤 Export Save Code</h3>
+        <p>Copy this code before updating the app so you keep your coins, stars, high scores, and unlocked levels!</p>
+        <textarea class="save-textarea" id="exportSaveCode" readonly></textarea>
+        <button type="button" class="btn-chunky btn-blue" id="btnCopySaveCode">📋 Copy Save Code</button>
+        <div class="save-feedback" id="exportFeedback"></div>
+      </div>
+      <div class="save-section" style="margin-bottom:0;">
+        <h3>📥 Import Save Code</h3>
+        <p>Paste a <strong>QP1:...</strong> save code below to restore your progress immediately.</p>
+        <textarea class="save-textarea" id="importSaveCode" placeholder="Paste QP1:... code here"></textarea>
+        <button type="button" class="btn-chunky btn-green" id="btnRestoreSaveCode">✅ Restore Save</button>
+        <div class="save-feedback" id="importFeedback"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-container">
+    <header class="top-bar">
+      <div class="brand-mini" id="brandHomeBtn" title="Back to Home">
+        🎮 <span>Quest &amp; Play!</span>
+      </div>
+      <div class="stats-pills">
+        <div class="pill coin-pill">🪙 <span id="hudCoins">0</span></div>
+        <div class="pill">⭐ <span id="hudStars">0</span></div>
+        <div class="pill">♾️ <span id="hudQs">0</span></div>
+        <button type="button" class="save-pill-btn" id="btnOpenSaveModal" title="Backup & Restore Save">💾 Save</button>
+        <button type="button" class="icon-btn" id="soundToggle" title="Toggle Sound">🔊</button>
+      </div>
+    </header>
+
+    <!-- SCREEN 1: HOME -->
+    <section class="screen active" id="screenHome">
+      <div class="hero">
+        <div class="hero-badge">♾️ Infinite Questions • 10 Games • Coin Shop!</div>
+        <h1>Quest &amp; Play!</h1>
+        <p>Answer 10 random questions to earn <strong>🪙 Coins</strong> and unlock <strong>10 arcade mini-games</strong> with buyable <strong>Pro</strong> and <strong>Turbo</strong> levels!</p>
+      </div>
+
+      <div class="player-tabs" id="playerTabs">
+        <button type="button" class="ptab-btn active" data-pmode="solo">👤 1 Player</button>
+        <button type="button" class="ptab-btn" data-pmode="local2p">👥 2 Players (Same Device)</button>
+        <button type="button" class="ptab-btn" data-pmode="online">🌐 Online Room</button>
+      </div>
+
+      <div class="setup-panel" id="panelLocal2p">
+        <div class="p-setup-grid">
+          <div class="p-card">
+            <label>Player 1 (Blue)</label>
+            <input type="text" class="text-input" id="p1Name" value="Player 1" maxlength="12" />
+            <div class="avatar-row" id="p1Avatars"></div>
+          </div>
+          <div class="p-card">
+            <label>Player 2 (Pink)</label>
+            <input type="text" class="text-input" id="p2Name" value="Player 2" maxlength="12" />
+            <div class="avatar-row" id="p2Avatars"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="setup-panel online-style" id="panelOnline">
+        <div style="text-align:center; font-weight:800; color:#334155; font-size:0.88rem; line-height:1.45;">
+          🌐 <strong>Online Rooms</strong> require the app to be hosted on an <code>https://</code> link with Firebase connected.<br>
+          Right now on this device, tap <strong>2 Players (Same Device)</strong> to play together offline!
+        </div>
+      </div>
+
+      <button type="button" class="btn-chunky btn-gold" id="btnStartMixed">
+        ⚡ Start Random 10-Q Quest!
+      </button>
+
+      <div class="mode-bar">
+        <div class="mode-header">
+          <div class="mode-label">♾️ Question Engine Mode</div>
+          <button type="button" class="toggle-pill" id="infiniteToggleBtn">Infinite Mode: ON</button>
+        </div>
+        <div class="mode-pills" id="modePills">
+          <button type="button" class="mode-btn selected" data-mode="infinite_mix">
+            🎲 Infinite Mix<br><span style="font-weight:600; opacity:0.85;">Trivia + Endless</span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="endless_only">
+            🧠 Endless Brain Boost<br><span style="font-weight:600; opacity:0.85;">Procedural Only</span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="classic_100">
+            📚 Classic 100 Trivia<br><span style="font-weight:600; opacity:0.85;">No-Repeat Deck</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="section-title">Or Pick Your Favorite Topic</div>
+      <div class="topic-grid" id="topicGrid"></div>
+
+      <button type="button" class="btn-chunky btn-blue" id="btnStartTopic">
+        🎯 Play Selected Topic (10 Qs)
+      </button>
+
+      <div class="home-stats">
+        <div class="stat-box"><div class="num" id="homeStars">0</div><div class="lbl">⭐ Stars</div></div>
+        <div class="stat-box"><div class="num" id="homeQuests">0/10</div><div class="lbl">🏆 Best Quiz</div></div>
+        <div class="stat-box"><div class="num" id="homeBest">0</div><div class="lbl">🎮 Top Game</div></div>
+        <div class="stat-box"><div class="num" id="homeAnswered">0</div><div class="lbl">♾️ Qs Forever</div></div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: QUIZ -->
+    <section class="screen" id="screenQuiz">
+      <div class="turn-banner" id="turnBanner">
+        <div id="turnLabel">🚀 Player 1's Turn!</div>
+        <div class="mini-scores" id="miniScores"></div>
+      </div>
+
+      <div class="quiz-header">
+        <div class="q-counter" id="qCounter">Question 1 of 10</div>
+        <div class="q-streak" id="qStreak">🔥 Streak: 0</div>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+
+      <div class="q-category-tag" id="qCategory">Space</div>
+      <h2 class="q-text" id="qText">Loading question...</h2>
+      <div class="options-grid" id="optionsGrid"></div>
+
+      <div class="feedback-box" id="feedbackBox">
+        <div id="fbEmoji" style="font-size:1.5rem;">🎉</div>
+        <div>
+          <div id="fbTitle" style="font-weight:900; margin-bottom:2px;">Awesome!</div>
+          <div id="fbFact" style="font-size:0.88rem;"></div>
+        </div>
+      </div>
+
+      <div class="next-row" id="nextRow">
+        <button type="button" class="btn-chunky btn-green" id="nextBtn">Next Question ➡️</button>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: REWARD & 10-GAME ARCADE -->
+    <section class="screen" id="screenReward">
+      <div class="reward-banner">
+        <div class="score-circle">
+          <div class="big" id="rewardScore">8/10</div>
+          <div class="small">Score</div>
+        </div>
+        <h2 style="margin:4px 0; font-size:1.5rem;" id="rewardHeadline">Awesome Job, Hero!</h2>
+        <p style="margin:0; color:#64748b; font-weight:700; font-size:0.9rem;">Pick ANY of the 10 unlocked arcade games below!</p>
+        <div class="bonus-pill-row">
+          <div class="bonus-pill" id="bonusTime">⏱️ 60s Game Time</div>
+          <div class="bonus-pill" id="bonusLives">❤️ 3 Lives</div>
+          <div class="bonus-pill" id="bonusStars">⭐ +8 Stars</div>
+          <div class="coin-earn-badge" id="bonusCoins">🪙 +0 Coins</div>
+        </div>
+      </div>
+
+      <div class="shop-banner">
+        <div>🛍️ Level Shop: Tap <strong>Lv 2 (150🪙)</strong> or <strong>Lv 3 (350🪙)</strong> on any game to unlock harder modes!</div>
+        <div class="shop-coins">🪙 <span id="shopCoins">0</span> Coins</div>
+      </div>
+
+      <div class="match-board" id="matchBoard">
+        <div style="font-weight:900; color:#fde047; font-size:0.9rem;">🏆 MATCH SCOREBOARD</div>
+        <div id="matchBoardRows"></div>
+      </div>
+
+      <div class="game-choice-grid" id="arcadeGrid"></div>
+
+      <button type="button" class="btn-chunky btn-purple" id="btnNewQuestReward">🔄 Start New 10-Q Quest</button>
+    </section>
+
+    <!-- SCREEN 4: ARCADE GAME STAGE -->
+    <section class="screen" id="screenGame">
+      <div class="arcade-hud">
+        <div id="arcadeTitle">🚀 Space Blaster</div>
+        <div id="arcadeLvlTag" style="background:#334155;color:#fde047;padding:2px 8px;border-radius:999px;font-size:0.74rem;">Lv 1</div>
+        <div id="arcadePlayerTag" style="color:#7dd3fc; display:none;">P1</div>
+        <div>Score: <span id="gScore" style="color:#fde047;">0</span></div>
+        <div>⏱️ <span id="gTime">45</span>s</div>
+        <div id="gLives">❤️❤️❤️</div>
+      </div>
+      <div class="arcade-wrap">
+        <canvas id="gameCanvas" width="760" height="440"></canvas>
+      </div>
+      <div class="arcade-hint" id="arcadeHint">Arrows / Drag to move • Space / Blast to fire</div>
+
+      <div class="touch-controls" id="ctrlLR">
+        <button type="button" class="t-btn" id="btnLeft">⬅️</button>
+        <button type="button" class="t-btn t-action" id="btnAction">🔥 BLAST</button>
+        <button type="button" class="t-btn" id="btnRight">➡️</button>
+      </div>
+
+      <div class="dpad-grid" id="ctrlDpad">
+        <div></div><button type="button" class="t-btn" id="btnSnakeUp">⬆️</button><div></div>
+        <button type="button" class="t-btn" id="btnSnakeLeft">⬅️</button>
+        <button type="button" class="t-btn" id="btnSnakeDown">⬇️</button>
+        <button type="button" class="t-btn" id="btnSnakeRight">➡️</button>
+      </div>
+
+      <div class="gameover-panel" id="gameOverPanel">
+        <h2 style="margin:0 0 6px; font-size:1.5rem;" id="goTitle">⏰ Time's Up!</h2>
+        <p style="margin:0 0 8px; color:#475569; font-weight:700;" id="goStats">You scored 0 points!</p>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;">
+          <div class="bonus-pill" id="goBestBadge">🏆 Game Best: 0</div>
+          <div class="coin-earn-badge" id="goCoinsBadge">🪙 +0 Coins</div>
+        </div>
+        <div class="go-actions">
+          <button type="button" class="btn-chunky btn-pink" id="btnGoP2Turn" style="display:none;">👥 Player 2's Turn!</button>
+          <button type="button" class="btn-chunky btn-blue" id="btnGoReplay">🔁 Play Again</button>
+          <button type="button" class="btn-chunky btn-gold" id="btnGoAllGames">🕹️ All 10 Games</button>
+          <button type="button" class="btn-chunky btn-green" id="btnGoQuest">🧠 New 10-Q Quest</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer-note">Quest &amp; Play! • 100 Trivia + Infinite Mode • 10 Arcade Games • Coin Shop</div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ============================================================
+         1. SAFE STORAGE & HELPERS
+      ============================================================ */
+      const STORAGE_KEY = 'questAndPlay_v6_clean';
+      const defaultSave = {
+        stars: 0,
+        coins: 0,
+        bestQuiz: 0,
+        questsDone: 0,
+        totalAnswered: 0,
+        highScores: {},
+        unlockedLevels: {},
+        selectedLevels: {},
+        playMode: 'infinite_mix',
+        usedTriviaIds: []
+      };
+      let saveData = Object.assign({}, defaultSave);
+
+      const LEVEL_COSTS = { 2: 150, 3: 350 };
+      const LEVEL_NAMES = { 1: 'Lv 1', 2: 'Lv 2 PRO', 3: 'Lv 3 TURBO' };
+      const LEVEL_MULT = { 1: 1, 2: 1.5, 3: 2 };
+
+      function byId(id) { return document.getElementById(id); }
+
+      function loadSave() {
+        try {
+          if (typeof window.localStorage !== 'undefined') {
+            const raw = window.localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+              const p = JSON.parse(raw);
+              if (p && typeof p === 'object') {
+                saveData = Object.assign({}, defaultSave, p);
+                if (!saveData.highScores) saveData.highScores = {};
+                if (!saveData.unlockedLevels) saveData.unlockedLevels = {};
+                if (!saveData.selectedLevels) saveData.selectedLevels = {};
+                if (!Array.isArray(saveData.usedTriviaIds)) saveData.usedTriviaIds = [];
+                saveData.coins = Math.max(0, Number(saveData.coins) || 0);
+                saveData.stars = Math.max(0, Number(saveData.stars) || 0);
+              }
+            }
+          }
+        } catch (e) {}
+      }
+
+      function persistSave() {
+        try {
+          if (typeof window.localStorage !== 'undefined') {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+          }
+        } catch (e) {}
+        updateHUD();
+      }
+
+      function getUnlockedLevel(gameId) {
+        return Math.max(1, Number((saveData.unlockedLevels && saveData.unlockedLevels[gameId]) || 1));
+      }
+      function getSelectedLevel(gameId) {
+        const u = getUnlockedLevel(gameId);
+        const s = Math.max(1, Number((saveData.selectedLevels && saveData.selectedLevels[gameId]) || 1));
+        return Math.min(s, u);
+      }
+      function addCoins(n) {
+        const amt = Math.max(0, Math.round(n));
+        saveData.coins = (saveData.coins || 0) + amt;
+        persistSave();
+        return amt;
+      }
+      function getTopGameScore() {
+        const vals = Object.values(saveData.highScores || {});
+        return vals.length ? Math.max.apply(null, vals) : 0;
+      }
+
+      function showToast(msg) {
+        const t = byId('toastMsg');
+        if (!t) return;
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(t._timer);
+        t._timer = setTimeout(() => t.classList.remove('show'), 2600);
+      }
+
+      const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+      const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+      function shuffle(arr) {
+        const copy = arr.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp;
+        }
+        return copy;
+      }
+
+      /* ============================================================
+         2. WEB AUDIO SFX (SAFE FOR ANDROID CONTENT://)
+      ============================================================ */
+      let soundOn = true;
+      let audioCtx = null;
+
+      function getAudioCtx() {
+        if (!soundOn) return null;
+        try {
+          if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            audioCtx = new AC();
+          }
+          if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+          return audioCtx;
+        } catch (e) { return null; }
+      }
+      function playTone(freq, dur, type, vol) {
+        try {
+          const ctxA = getAudioCtx();
+          if (!ctxA) return;
+          const osc = ctxA.createOscillator();
+          const gain = ctxA.createGain();
+          osc.type = type || 'triangle';
+          osc.frequency.setValueAtTime(freq, ctxA.currentTime);
+          gain.gain.setValueAtTime(vol || 0.1, ctxA.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctxA.currentTime + (dur || 0.12));
+          osc.connect(gain);
+          gain.connect(ctxA.destination);
+          osc.start();
+          osc.stop(ctxA.currentTime + (dur || 0.12));
+        } catch (e) {}
+      }
+      const sfxCorrect = () => { playTone(523, 0.1); setTimeout(() => playTone(659, 0.12), 85); setTimeout(() => playTone(784, 0.2), 170); };
+      const sfxWrong = () => { playTone(220, 0.16, 'sawtooth', 0.08); setTimeout(() => playTone(165, 0.22, 'sawtooth', 0.08), 120); };
+      const sfxLaser = () => playTone(880, 0.07, 'square', 0.05);
+      const sfxCoin = () => { playTone(987, 0.07, 'sine', 0.1); setTimeout(() => playTone(1318, 0.12, 'sine', 0.1), 55); };
+      const sfxJump = () => { playTone(380, 0.08, 'sine', 0.1); setTimeout(() => playTone(620, 0.1, 'sine', 0.1), 50); };
+      const sfxPop = () => playTone(720, 0.06, 'sine', 0.1);
+      const sfxHit = () => playTone(130, 0.2, 'sawtooth', 0.12);
+      const sfxFanfare = () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, 0.2), i * 100));
+
+      /* ============================================================
+         3. STARS & CONFETTI
+      ============================================================ */
+      function initStars() {
+        const c = byId('bgStars');
+        if (!c) return;
+        for (let i = 0; i < 36; i++) {
+          const s = document.createElement('div');
+          s.className = 'bg-star';
+          const sz = Math.random() * 3.5 + 1.5;
+          s.style.width = sz + 'px';
+          s.style.height = sz + 'px';
+          s.style.left = Math.random() * 100 + '%';
+          s.style.top = Math.random() * 100 + '%';
+          s.style.animationDelay = Math.random() * 3 + 's';
+          c.appendChild(s);
+        }
+      }
+
+      let confettiCanvas = null, cCtx = null, confettiPieces = [], confettiRunning = false;
+      function resizeConfetti() {
+        if (!confettiCanvas) return;
+        confettiCanvas.width = window.innerWidth;
+        confettiCanvas.height = window.innerHeight;
+      }
+      function burstConfetti(count) {
+        if (!confettiCanvas || !cCtx) return;
+        const colors = ['#fde047', '#fb7185', '#34d399', '#60a5fa', '#a78bfa', '#fb923c'];
+        for (let i = 0; i < (count || 36); i++) {
+          confettiPieces.push({
+            x: window.innerWidth * (0.2 + Math.random() * 0.6),
+            y: window.innerHeight * 0.35,
+            vx: (Math.random() - 0.5) * 14,
+            vy: (Math.random() - 1) * 13 - 2,
+            size: Math.random() * 8 + 4,
+            color: pick(colors),
+            rot: Math.random() * 6,
+            vrot: (Math.random() - 0.5) * 0.3,
+            life: 1
+          });
+        }
+        if (!confettiRunning) animateConfetti();
+      }
+      function animateConfetti() {
+        confettiRunning = true;
+        cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        confettiPieces = confettiPieces.filter(p => p.life > 0.02);
+        confettiPieces.forEach(p => {
+          p.x += p.vx; p.y += p.vy; p.vy += 0.38; p.rot += p.vrot; p.life -= 0.015;
+          cCtx.save(); cCtx.globalAlpha = p.life; cCtx.translate(p.x, p.y); cCtx.rotate(p.rot);
+          cCtx.fillStyle = p.color; cCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65); cCtx.restore();
+        });
+        if (confettiPieces.length) requestAnimationFrame(animateConfetti);
+        else { confettiRunning = false; cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height); }
+      }
+
+      /* ============================================================
+         4. DATA: AVATARS, TOPICS, 10 GAMES, 100 TRIVIA QUESTIONS
+      ============================================================ */
+      const AVATARS = ['🚀', '🦖', '🤖', '🦁', '⚡', '🐉', '⚽', '🦸'];
+      const TOPICS = [
+        { id: 'mixed', name: 'Mixed (All)', emoji: '🎲' },
+        { id: 'space', name: 'Space & Science', emoji: '🚀' },
+        { id: 'animals', name: 'Animals & Nature', emoji: '🦖' },
+        { id: 'gaming', name: 'Gaming & Tech', emoji: '🕹️' },
+        { id: 'math', name: 'Math Challenge', emoji: '🧮' },
+        { id: 'world', name: 'World & Sports', emoji: '🌍' },
+        { id: 'history', name: 'Cool History', emoji: '🏛️' }
+      ];
+      const GAMES = [
+        { id: 'space', name: 'Space Blaster', icon: '🚀', desc: 'Dodge rocks & blast UFOs!', hint: 'Drag / Arrows to move • Space / Blast to fire' },
+        { id: 'gems', name: 'Gem Catcher Dash', icon: '💎', desc: 'Catch gems, dodge bombs!', hint: 'Drag / Arrows to move basket' },
+        { id: 'dino', name: 'Dino Jump Runner', icon: '🦖', desc: 'Leap cacti & swooping birds!', hint: 'Tap screen / Space / Jump button' },
+        { id: 'brick', name: 'Brick Breaker Blitz', icon: '🧱', desc: 'Smash every neon brick!', hint: 'Drag / Arrows to slide paddle' },
+        { id: 'snake', name: 'Neon Snake Quest', icon: '🐍', desc: 'Eat golden dots to grow!', hint: 'Arrow keys / D-Pad below' },
+        { id: 'bubble', name: 'Bubble Pop Frenzy', icon: '🫧', desc: 'Pop bubbles & gold stars!', hint: 'Tap / Click bubbles fast!' },
+        { id: 'flappy', name: 'Flappy Rocket', icon: '🛸', desc: 'Fly through laser gates!', hint: 'Tap / Space / Boost to fly up' },
+        { id: 'whack', name: 'Whack-a-Bot', icon: '🤖', desc: 'Bonk robots, spare gold!', hint: 'Tap robots fast! Avoid 🤩' },
+        { id: 'penalty', name: 'Penalty Shootout', icon: '⚽', desc: 'Score past the goalie!', hint: 'Tap inside the goal to shoot!' },
+        { id: 'memory', name: 'Memory Match Dash', icon: '🧠', desc: 'Match all emoji pairs!', hint: 'Tap two cards to find matches' }
+      ];
+
+      const QUESTIONS = [
+        // Space & Science (18)
+        { cat: 'space', q: 'Which planet is known as the Red Planet?', a: ['Mars', 'Jupiter', 'Venus', 'Mercury'], correct: 0, fact: 'Mars looks red because its dusty soil is full of iron oxide — basically rust!' },
+        { cat: 'space', q: 'What is the biggest planet in our Solar System?', a: ['Saturn', 'Neptune', 'Jupiter', 'Earth'], correct: 2, fact: 'Over 1,300 Earths could fit inside Jupiter!' },
+        { cat: 'space', q: 'How many legs does a spider have?', a: ['6', '8', '10', '12'], correct: 1, fact: 'Spiders are arachnids — all arachnids have 8 legs!' },
+        { cat: 'space', q: 'What gas do plants breathe IN to make food?', a: ['Oxygen', 'Carbon dioxide', 'Helium', 'Nitrogen'], correct: 1, fact: 'Plants take in carbon dioxide and release oxygen!' },
+        { cat: 'space', q: 'Which star is closest to Earth?', a: ['Polaris', 'The Sun', 'Sirius', 'Alpha Centauri'], correct: 1, fact: 'Sunlight takes about 8 minutes to reach Earth!' },
+        { cat: 'space', q: 'What is the hardest natural substance on Earth?', a: ['Gold', 'Iron', 'Diamond', 'Granite'], correct: 2, fact: 'Diamonds form deep underground under super high pressure.' },
+        { cat: 'space', q: 'Which planet has the most famous big shiny rings?', a: ['Saturn', 'Mars', 'Uranus', 'Mercury'], correct: 0, fact: 'Saturn’s rings are made of billions of chunks of ice and rock!' },
+        { cat: 'space', q: 'What force pulls objects toward the Earth?', a: ['Magnetism', 'Gravity', 'Friction', 'Static'], correct: 1, fact: 'Gravity keeps our feet on the ground and the Moon in orbit.' },
+        { cat: 'space', q: 'What do you call a scientist who studies dinosaurs?', a: ['Astronomer', 'Chef', 'Paleontologist', 'Pilot'], correct: 2, fact: 'Paleontologists dig up fossils from millions of years ago.' },
+        { cat: 'space', q: 'At what temperature does water freeze (Celsius)?', a: ['0°C', '10°C', '32°C', '100°C'], correct: 0, fact: 'Water freezes at 0°C (32°F)!' },
+        { cat: 'space', q: 'What is the center of our Solar System?', a: ['The Moon', 'Earth', 'The Sun', 'Mars'], correct: 2, fact: 'The Sun holds 99.8% of the Solar System’s mass!' },
+        { cat: 'space', q: 'Which organ in your body pumps blood everywhere?', a: ['Lungs', 'Brain', 'Heart', 'Stomach'], correct: 2, fact: 'Your heart beats around 100,000 times every day!' },
+        { cat: 'space', q: 'Which planet is closest to the Sun?', a: ['Mercury', 'Venus', 'Earth', 'Mars'], correct: 0, fact: 'A year on Mercury is only 88 Earth days long!' },
+        { cat: 'space', q: 'What galaxy do we live in?', a: ['Andromeda', 'Milky Way', 'Whirlpool', 'Starburst'], correct: 1, fact: 'The Milky Way has over 100 billion stars!' },
+        { cat: 'space', q: 'What protects Earth from harmful sun rays?', a: ['Clouds', 'Ozone Layer', 'Mountains', 'Ocean'], correct: 1, fact: 'The ozone layer acts like giant sunglasses for Earth.' },
+        { cat: 'space', q: 'What is the boiling point of water in Celsius?', a: ['50°C', '75°C', '100°C', '120°C'], correct: 2, fact: 'At 100°C water turns from liquid into steam!' },
+        { cat: 'space', q: 'Which planet is famous for spinning on its side?', a: ['Uranus', 'Mars', 'Jupiter', 'Venus'], correct: 0, fact: 'Scientists think a giant collision tipped Uranus over!' },
+        { cat: 'space', q: 'What do astronauts wear to breathe in space?', a: ['Scuba gear', 'Spacesuit', 'Life jacket', 'Helmet only'], correct: 1, fact: 'A spacesuit is like a tiny personal spaceship!' },
+        // Animals & Nature (17)
+        { cat: 'animals', q: 'What is the fastest land animal in the world?', a: ['Lion', 'Cheetah', 'Horse', 'Ostrich'], correct: 1, fact: 'Cheetahs can sprint up to 70 mph!' },
+        { cat: 'animals', q: 'Which mammal is the largest animal ever known?', a: ['T-Rex', 'African Elephant', 'Blue Whale', 'Giraffe'], correct: 2, fact: 'A blue whale’s heart is the size of a small car!' },
+        { cat: 'animals', q: 'How many hearts does an octopus have?', a: ['1', '2', '3', '4'], correct: 2, fact: 'An octopus has 3 hearts AND blue blood!' },
+        { cat: 'animals', q: 'Which bird can fly backwards like a helicopter?', a: ['Eagle', 'Hummingbird', 'Penguin', 'Owl'], correct: 1, fact: 'Hummingbirds flap their wings up to 80 times a second!' },
+        { cat: 'animals', q: 'What do you call a group of lions?', a: ['A pack', 'A herd', 'A pride', 'A flock'], correct: 2, fact: 'Lions live together in family groups called prides.' },
+        { cat: 'animals', q: 'Which animal has the longest neck?', a: ['Camel', 'Giraffe', 'Ostrich', 'Flamingo'], correct: 1, fact: 'A giraffe has 7 neck bones — just like you!' },
+        { cat: 'animals', q: 'What type of animal is a frog?', a: ['Reptile', 'Amphibian', 'Mammal', 'Fish'], correct: 1, fact: 'Amphibians live in both water and on land.' },
+        { cat: 'animals', q: 'Which dinosaur name means "Tyrant Lizard King"?', a: ['Stegosaurus', 'Triceratops', 'Velociraptor', 'Tyrannosaurus Rex'], correct: 3, fact: 'T-Rex had teeth as big as bananas!' },
+        { cat: 'animals', q: 'What is a baby kangaroo called?', a: ['Cub', 'Joey', 'Pup', 'Kid'], correct: 1, fact: 'A newborn joey is about the size of a jellybean!' },
+        { cat: 'animals', q: 'Which ocean creature can regrow a lost arm?', a: ['Shark', 'Octopus', 'Dolphin', 'Whale'], correct: 1, fact: 'Octopuses and starfish can regrow missing limbs!' },
+        { cat: 'animals', q: 'Which black-and-white bear loves eating bamboo?', a: ['Polar Bear', 'Grizzly Bear', 'Giant Panda', 'Koala'], correct: 2, fact: 'Pandas spend up to 12 hours a day eating bamboo!' },
+        { cat: 'animals', q: 'Which insect makes honey?', a: ['Ant', 'Honeybee', 'Beetle', 'Dragonfly'], correct: 1, fact: 'Bees dance in a figure-8 to share flower locations.' },
+        { cat: 'animals', q: 'Which animal sleeps standing up?', a: ['Horse', 'Dog', 'Bear', 'Cat'], correct: 0, fact: 'Horses have locking leg joints for standing naps!' },
+        { cat: 'animals', q: 'What is the largest living bird on Earth?', a: ['Eagle', 'Ostrich', 'Flamingo', 'Albatross'], correct: 1, fact: 'Ostriches can run over 40 mph!' },
+        { cat: 'animals', q: 'Which sea animal uses echolocation clicks?', a: ['Crab', 'Dolphin', 'Jellyfish', 'Turtle'], correct: 1, fact: 'Dolphins bounce sound waves off objects like sonar!' },
+        { cat: 'animals', q: 'How many humps does a dromedary camel have?', a: ['1', '2', '3', '4'], correct: 0, fact: 'Camels store fat inside their humps for energy!' },
+        { cat: 'animals', q: 'Which reptile changes skin color to blend in?', a: ['Crocodile', 'Chameleon', 'Cobra', 'Tortoise'], correct: 1, fact: 'Chameleons also change color to show their mood!' },
+        // Gaming & Tech (17)
+        { cat: 'gaming', q: 'In Minecraft, which green creature sneaks up and explodes?', a: ['Zombie', 'Skeleton', 'Creeper', 'Enderman'], correct: 2, fact: 'The Creeper began as an accidental pig model!' },
+        { cat: 'gaming', q: 'What color is Sonic the Hedgehog?', a: ['Red', 'Blue', 'Green', 'Yellow'], correct: 1, fact: 'Sonic’s blue matches the Sega logo!' },
+        { cat: 'gaming', q: 'Who is Mario’s taller brother who wears green?', a: ['Wario', 'Toad', 'Luigi', 'Yoshi'], correct: 2, fact: 'Luigi jumps slightly higher than Mario in classic games!' },
+        { cat: 'gaming', q: 'What does "NPC" stand for in video games?', a: ['New Power Coin', 'Non-Player Character', 'Ninja Power Combo', 'Next Play Console'], correct: 1, fact: 'NPCs are controlled by the computer!' },
+        { cat: 'gaming', q: 'Which blocky game lets you build worlds and survive?', a: ['Pac-Man', 'Minecraft', 'Tetris', 'Pong'], correct: 1, fact: 'Minecraft is the best-selling video game ever!' },
+        { cat: 'gaming', q: 'In Pokémon, what type is Pikachu?', a: ['Fire', 'Water', 'Electric', 'Grass'], correct: 2, fact: 'Pikachu stores electricity in its cheek pouches!' },
+        { cat: 'gaming', q: 'What is the brain of a computer called?', a: ['CPU', 'Mouse', 'Monitor', 'Speaker'], correct: 0, fact: 'CPU stands for Central Processing Unit!' },
+        { cat: 'gaming', q: 'Which yellow arcade hero eats dots and dodges ghosts?', a: ['Pac-Man', 'Link', 'Kirby', 'Crash'], correct: 0, fact: 'Pac-Man looks like a pizza missing one slice!' },
+        { cat: 'gaming', q: 'What do programmers write to give computers instructions?', a: ['Code', 'Sand', 'Glue', 'Paint'], correct: 0, fact: 'Every game and app is built from code!' },
+        { cat: 'gaming', q: 'Which green dinosaur helps Mario by eating enemies?', a: ['Bowser', 'Yoshi', 'Koopa', 'Toad'], correct: 1, fact: 'Yoshi uses his long tongue to gobble enemies!' },
+        { cat: 'gaming', q: 'In Roblox, what are the virtual coins called?', a: ['Goldix', 'Robux', 'Gems', 'Credits'], correct: 1, fact: 'Players can build their own games in Roblox!' },
+        { cat: 'gaming', q: 'What does "HP" usually stand for in games?', a: ['Happy Points', 'Health Points', 'Hyper Power', 'Hero Prize'], correct: 1, fact: 'Keep your HP bar full to win!' },
+        { cat: 'gaming', q: 'Which puzzle game drops falling 4-square blocks?', a: ['Tetris', 'Pong', 'Snake', 'Chess'], correct: 0, fact: 'Every Tetris piece is called a tetromino!' },
+        { cat: 'gaming', q: 'What does "Wi-Fi" let your tablet do without cables?', a: ['Fly', 'Connect to the internet', 'Print paper', 'Make pizza'], correct: 1, fact: 'Wi-Fi uses invisible radio waves!' },
+        { cat: 'gaming', q: 'Who is the spiky-shelled villain in Super Mario?', a: ['Bowser', 'Toad', 'Wario', 'Kirby'], correct: 0, fact: 'Bowser is the King of the Koopas!' },
+        { cat: 'gaming', q: 'What is a "bug" in computer programming?', a: ['An ant in the screen', 'A mistake in the code', 'A fast level', 'A bonus coin'], correct: 1, fact: 'A real moth got stuck in a computer in 1947!' },
+        { cat: 'gaming', q: 'Which round pink hero copies enemy powers?', a: ['Kirby', 'Sonic', 'Pikachu', 'Link'], correct: 0, fact: 'Kirby loves snacks and can float!' },
+        // Math Challenge (16)
+        { cat: 'math', q: 'What is 7 × 8?', a: ['54', '56', '64', '48'], correct: 1, fact: '5-6-7-8 → 56 = 7 × 8!' },
+        { cat: 'math', q: 'How many sides does a hexagon have?', a: ['5', '6', '7', '8'], correct: 1, fact: 'Bee honeycombs are hexagons!' },
+        { cat: 'math', q: 'What is 100 − 37?', a: ['63', '73', '67', '53'], correct: 0, fact: '63 + 37 = 100!' },
+        { cat: 'math', q: 'What is 9 × 6?', a: ['45', '52', '54', '63'], correct: 2, fact: '5 + 4 = 9 — classic 9s trick!' },
+        { cat: 'math', q: 'How many minutes are in 2 hours?', a: ['100', '120', '140', '90'], correct: 1, fact: '60 + 60 = 120 minutes!' },
+        { cat: 'math', q: 'What is half of 90?', a: ['35', '40', '45', '50'], correct: 2, fact: '45 + 45 = 90!' },
+        { cat: 'math', q: 'How many eggs are in 3 dozen?', a: ['24', '30', '36', '42'], correct: 2, fact: '3 × 12 = 36 eggs!' },
+        { cat: 'math', q: 'Which shape has 3 equal sides?', a: ['Square', 'Equilateral Triangle', 'Rectangle', 'Pentagon'], correct: 1, fact: 'Equilateral means "equal sides"!' },
+        { cat: 'math', q: 'What is 12 × 5?', a: ['50', '55', '60', '65'], correct: 2, fact: '120 ÷ 2 = 60!' },
+        { cat: 'math', q: 'Next number: 5, 10, 20, 40, ___?', a: ['50', '60', '80', '100'], correct: 2, fact: 'Each number doubles!' },
+        { cat: 'math', q: 'How many centimeters are in 1 meter?', a: ['10', '50', '100', '1000'], correct: 2, fact: '"Centi" means hundred!' },
+        { cat: 'math', q: 'What is 8 × 8?', a: ['56', '64', '72', '48'], correct: 1, fact: 'A chessboard has 64 squares!' },
+        { cat: 'math', q: 'How many sides does an octagon have?', a: ['6', '7', '8', '9'], correct: 2, fact: 'Stop signs are octagons!' },
+        { cat: 'math', q: 'What is 150 + 75?', a: ['200', '215', '225', '235'], correct: 2, fact: '150 + 50 + 25 = 225!' },
+        { cat: 'math', q: 'What is 1/4 of 20?', a: ['4', '5', '6', '10'], correct: 1, fact: '20 ÷ 4 = 5!' },
+        { cat: 'math', q: 'How many degrees are in a full circle?', a: ['90°', '180°', '270°', '360°'], correct: 3, fact: 'A skateboard "360" is a full spin!' },
+        // World & Sports (16)
+        { cat: 'world', q: 'How many continents are there on Earth?', a: ['5', '6', '7', '8'], correct: 2, fact: 'Asia, Africa, N. America, S. America, Antarctica, Europe, Australia!' },
+        { cat: 'world', q: 'Which sport uses a hoop 10 feet high?', a: ['Soccer', 'Basketball', 'Tennis', 'Baseball'], correct: 1, fact: 'Early basketball used peach baskets!' },
+        { cat: 'world', q: 'Where are the Great Pyramids of Giza?', a: ['Brazil', 'Egypt', 'Japan', 'Australia'], correct: 1, fact: 'They are over 4,500 years old!' },
+        { cat: 'world', q: 'What is the largest ocean on Earth?', a: ['Atlantic', 'Indian', 'Arctic', 'Pacific'], correct: 3, fact: 'Bigger than all land combined!' },
+        { cat: 'world', q: 'How many players per football (soccer) team on pitch?', a: ['9', '10', '11', '12'], correct: 2, fact: '10 outfield players plus 1 goalkeeper!' },
+        { cat: 'world', q: 'Which country invented pizza and pasta?', a: ['France', 'Italy', 'Spain', 'Mexico'], correct: 1, fact: 'Modern pizza began in Naples, Italy!' },
+        { cat: 'world', q: 'Which freezing continent is at the South Pole?', a: ['Europe', 'Antarctica', 'Asia', 'Africa'], correct: 1, fact: 'Home to scientists and penguins!' },
+        { cat: 'world', q: 'How many rings are on the Olympic flag?', a: ['4', '5', '6', '7'], correct: 1, fact: '5 rings for the inhabited continents!' },
+        { cat: 'world', q: 'Which city is famous for the Eiffel Tower?', a: ['London', 'Rome', 'Paris', 'Berlin'], correct: 2, fact: 'It grows taller in summer heat!' },
+        { cat: 'world', q: 'In which sport can you hit a "Home Run"?', a: ['Baseball', 'Hockey', 'Golf', 'Tennis'], correct: 0, fact: 'Bases loaded = Grand Slam!' },
+        { cat: 'world', q: 'What is the longest river in South America?', a: ['Nile', 'Amazon', 'Thames', 'Mississippi'], correct: 1, fact: 'Carries more water than any other river!' },
+        { cat: 'world', q: 'Which country is the "Land of the Rising Sun"?', a: ['China', 'Japan', 'Thailand', 'India'], correct: 1, fact: 'Japan’s flag shows a red sun!' },
+        { cat: 'world', q: 'Which mountain is tallest above sea level?', a: ['Mount Fuji', 'Mount Everest', 'Kilimanjaro', 'Ben Nevis'], correct: 1, fact: 'Everest is 8,849 meters tall!' },
+        { cat: 'world', q: 'In which sport does "love" mean zero?', a: ['Football', 'Tennis', 'Cricket', 'Rugby'], correct: 1, fact: 'From French "l’oeuf" (egg/zero)!' },
+        { cat: 'world', q: 'What is the capital of the United Kingdom?', a: ['Manchester', 'Edinburgh', 'London', 'Cardiff'], correct: 2, fact: 'Home to Big Ben and Tower Bridge!' },
+        { cat: 'world', q: 'Which country is shaped like a giant boot?', a: ['Spain', 'Italy', 'Greece', 'Portugal'], correct: 1, fact: 'It looks like it’s kicking Sicily!' },
+        // Cool History (16)
+        { cat: 'history', q: 'Who invented the first successful airplane in 1903?', a: ['The Wright Brothers', 'Thomas Edison', 'Isaac Newton', 'Da Vinci'], correct: 0, fact: 'Their first flight lasted 12 seconds!' },
+        { cat: 'history', q: 'Which ancient people built huge aqueducts across Europe?', a: ['Vikings', 'Ancient Romans', 'Aztecs', 'Incas'], correct: 1, fact: 'Roman concrete lasts thousands of years!' },
+        { cat: 'history', q: 'Who was the first person to walk on the Moon?', a: ['Buzz Aldrin', 'Neil Armstrong', 'Yuri Gagarin', 'Einstein'], correct: 1, fact: 'His footprints are still up there!' },
+        { cat: 'history', q: 'Which famous ship sank on its first voyage in 1912?', a: ['Mayflower', 'Titanic', 'Golden Hind', 'Victory'], correct: 1, fact: 'The largest moving object of its time.' },
+        { cat: 'history', q: 'Who invented the telephone?', a: ['Alexander Graham Bell', 'Nikola Tesla', 'Henry Ford', 'Ben Franklin'], correct: 0, fact: 'His first call was to Mr. Watson!' },
+        { cat: 'history', q: 'Which sailors came from Scandinavia in longships?', a: ['Samurai', 'Vikings', 'Knights', 'Gladiators'], correct: 1, fact: 'Vikings reached North America early!' },
+        { cat: 'history', q: 'What did ancient Egyptians write on?', a: ['Papyrus', 'Plastic', 'Cardboard', 'Silk'], correct: 0, fact: 'Made from Nile River reeds!' },
+        { cat: 'history', q: 'Which scientist explained gravity after an apple fell?', a: ['Isaac Newton', 'Galileo', 'Marie Curie', 'Darwin'], correct: 0, fact: 'He also explained rainbows!' },
+        { cat: 'history', q: 'What massive wall stretches across China?', a: ['Berlin Wall', 'Hadrian’s Wall', 'Great Wall of China', 'Iron Wall'], correct: 2, fact: 'Built over 2,000+ years!' },
+        { cat: 'history', q: 'Who invented the long-lasting electric light bulb?', a: ['Thomas Edison', 'Orville Wright', 'Marco Polo', 'Cleopatra'], correct: 0, fact: 'Tested thousands of filaments!' },
+        { cat: 'history', q: 'Which medieval warrior wore steel armor?', a: ['Knight', 'Pharaoh', 'Astronaut', 'Ninja'], correct: 0, fact: 'Armor weighed about 25 kg!' },
+        { cat: 'history', q: 'Who painted the Mona Lisa?', a: ['Picasso', 'Leonardo da Vinci', 'Van Gogh', 'Monet'], correct: 1, fact: 'He sketched flying machines too!' },
+        { cat: 'history', q: 'What ancient Greek games inspired the Olympics?', a: ['Spartan Race', 'Olympic Games at Olympia', 'Roman Circus', 'Highland Games'], correct: 1, fact: 'Winners got olive wreaths!' },
+        { cat: 'history', q: 'Who invented the European printing press around 1440?', a: ['Johannes Gutenberg', 'Einstein', 'Newton', 'Henry VIII'], correct: 0, fact: 'Made books affordable for all!' },
+        { cat: 'history', q: 'Which explorer sailed from Spain in 1492?', a: ['Christopher Columbus', 'Neil Armstrong', 'Captain Cook', 'Robin Hood'], correct: 0, fact: 'Sailed the Niña, Pinta, and Santa María.' },
+        { cat: 'history', q: 'What picture-writing did ancient Egyptians use?', a: ['Emojis', 'Hieroglyphics', 'Morse Code', 'Braille'], correct: 1, fact: 'Over 700 different picture symbols!' }
+      ];
+
+      /* ============================================================
+         5. INFINITE PROCEDURAL QUESTION GENERATOR
+      ============================================================ */
+      function makeNumericOptions(correct, spread, minVal, suffix) {
+        const suf = suffix || '';
+        const set = new Set([correct]);
+        const offsets = [-12, -10, -7, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 7, 10, 12];
+        let guard = 0;
+        while (set.size < 4 && guard < 80) {
+          guard++;
+          const d = pick(offsets);
+          set.add(Math.max(minVal || 0, correct + (Math.abs(d) <= spread ? d : Math.sign(d) * randInt(1, Math.max(2, spread)))));
+        }
+        while (set.size < 4) set.add(correct + set.size);
+        const list = shuffle(Array.from(set).map(v => `${v}${suf}`));
+        return { a: list, correct: list.indexOf(`${correct}${suf}`) };
+      }
+
+      function makeStringOptions(correct, pool) {
+        const set = new Set([correct]);
+        shuffle(pool).forEach(x => { if (set.size < 4) set.add(x); });
+        const list = shuffle(Array.from(set));
+        return { a: list, correct: list.indexOf(correct) };
+      }
+
+      const GEO = [
+        { c: 'France', cap: 'Paris' }, { c: 'Japan', cap: 'Tokyo' }, { c: 'UK', cap: 'London' },
+        { c: 'Italy', cap: 'Rome' }, { c: 'Spain', cap: 'Madrid' }, { c: 'Germany', cap: 'Berlin' },
+        { c: 'Egypt', cap: 'Cairo' }, { c: 'Canada', cap: 'Ottawa' }, { c: 'Australia', cap: 'Canberra' },
+        { c: 'Mexico', cap: 'Mexico City' }, { c: 'Brazil', cap: 'Brasilia' }, { c: 'India', cap: 'New Delhi' }
+      ];
+      const WORDS = ['PLANET', 'ROCKET', 'JUNGLE', 'DRAGON', 'GALAXY', 'SOCCER', 'PIRATE', 'SHARK', 'CASTLE', 'ROBOT', 'TIGER', 'COMET', 'NINJA', 'WIZARD'];
+
+      function genMathQuestion() {
+        const t = randInt(1, 7);
+        if (t === 1) { const a = randInt(14, 89), b = randInt(12, 79), ans = a + b; return Object.assign({ cat: 'math', q: `What is ${a} + ${b}?`, fact: `${a} + ${b} = ${ans}!` }, makeNumericOptions(ans, 12, 10)); }
+        if (t === 2) { const b = randInt(11, 58), ans = randInt(12, 79), a = ans + b; return Object.assign({ cat: 'math', q: `What is ${a} − ${b}?`, fact: `${ans} + ${b} = ${a}!` }, makeNumericOptions(ans, 12, 1)); }
+        if (t === 3) { const a = randInt(3, 12), b = randInt(3, 12), ans = a * b; return Object.assign({ cat: 'math', q: `What is ${a} × ${b}?`, fact: `${a} groups of ${b} = ${ans}!` }, makeNumericOptions(ans, 9, 4)); }
+        if (t === 4) { const b = randInt(2, 12), ans = randInt(2, 12), a = b * ans; return Object.assign({ cat: 'math', q: `What is ${a} ÷ ${b}?`, fact: `${b} × ${ans} = ${a}!` }, makeNumericOptions(ans, 5, 1)); }
+        if (t === 5) { const w = randInt(3, 12), h = randInt(3, 10), ans = w * h; return Object.assign({ cat: 'math', q: `Area of a ${w} cm × ${h} cm rectangle?`, fact: `${w} × ${h} = ${ans} cm²!` }, makeNumericOptions(ans, 12, 6, ' cm²')); }
+        if (t === 6) { const s = randInt(2, 15), step = randInt(3, 9), ans = s + step * 4; return Object.assign({ cat: 'math', q: `Next number: ${s}, ${s + step}, ${s + step * 2}, ${s + step * 3}, ___?`, fact: `Jump by +${step} each time!` }, makeNumericOptions(ans, step + 3, 1)); }
+        const hrs = pick([1.5, 2, 2.5, 3, 3.5, 4]), ans = Math.round(hrs * 60);
+        return Object.assign({ cat: 'math', q: `How many minutes are in ${hrs} hours?`, fact: `${hrs} × 60 = ${ans} min!` }, makeNumericOptions(ans, 30, 30, ' min'));
+      }
+
+      function generateInfiniteQuestion(topicId) {
+        if (topicId === 'math') return genMathQuestion();
+        if (topicId === 'world') {
+          const g = pick(GEO);
+          return Object.assign({ cat: 'world', q: `What is the capital city of ${g.c}?`, fact: `${g.cap} is the capital of ${g.c}!` }, makeStringOptions(g.cap, GEO.map(x => x.cap)));
+        }
+        if (topicId === 'gaming') {
+          const w = pick(WORDS);
+          let s = shuffle(w.split('')).join('');
+          if (s === w) s = w.split('').reverse().join('');
+          return Object.assign({ cat: 'gaming', q: `Unscramble this word: ${s}`, fact: `That spells ${w}!` }, makeStringOptions(w, WORDS));
+        }
+        const r = Math.random();
+        if (r < 0.45) return genMathQuestion();
+        if (r < 0.62) {
+          const price = randInt(2, 14), paid = pick([15, 20, 25]);
+          const ans = Math.max(1, paid - price);
+          return Object.assign({ cat: 'math', q: `A toy costs £${price}. You pay £${paid}. How much change?`, fact: `£${paid} − £${price} = £${ans}!` }, makeNumericOptions(ans, 5, 1));
+        }
+        if (r < 0.78) {
+          const m = randInt(2, 9), ans = m * 100;
+          return Object.assign({ cat: 'space', q: `How many centimeters are in ${m} meters?`, fact: `1 meter = 100 cm, so ${m} m = ${ans} cm!` }, makeNumericOptions(ans, 200, 100, ' cm'));
+        }
+        if (r < 0.9) {
+          const g = pick(GEO);
+          return Object.assign({ cat: 'world', q: `What is the capital city of ${g.c}?`, fact: `${g.cap} is the capital of ${g.c}!` }, makeStringOptions(g.cap, GEO.map(x => x.cap)));
+        }
+        const w = pick(WORDS);
+        let s = shuffle(w.split('')).join('');
+        if (s === w) s = w.split('').reverse().join('');
+        return Object.assign({ cat: 'gaming', q: `Unscramble this word: ${s}`, fact: `That spells ${w}!` }, makeStringOptions(w, WORDS));
+      }
+
+      function drawFromTriviaDeck(topicId, count) {
+        let eligible = QUESTIONS.map((q, i) => Object.assign({}, q, { _id: i })).filter(q => topicId === 'mixed' || q.cat === topicId);
+        if (!eligible.length) eligible = QUESTIONS.map((q, i) => Object.assign({}, q, { _id: i }));
+        const used = new Set(saveData.usedTriviaIds || []);
+        let avail = eligible.filter(q => !used.has(q._id));
+        const out = [];
+        while (out.length < count) {
+          if (!avail.length) {
+            eligible.forEach(q => used.delete(q._id));
+            avail = eligible.slice();
+          }
+          const idx = Math.floor(Math.random() * avail.length);
+          const item = avail.splice(idx, 1)[0];
+          used.add(item._id);
+          out.push(item);
+        }
+        saveData.usedTriviaIds = Array.from(used);
+        return out;
+      }
+
+      function buildQuestionSet(topicId) {
+        const mode = saveData.playMode || 'infinite_mix';
+        if (mode === 'classic_100') return shuffle(drawFromTriviaDeck(topicId, 10));
+        if (mode === 'endless_only') return Array.from({ length: 10 }, () => generateInfiniteQuestion(topicId));
+        return shuffle(drawFromTriviaDeck(topicId, 5).concat(Array.from({ length: 5 }, () => generateInfiniteQuestion(topicId))));
+      }
+
+      /* ============================================================
+         6. APP STATE, NAVIGATION & RENDERERS
+      ============================================================ */
+      let playerMode = 'solo';
+      let selectedTopic = 'mixed', lastTopic = 'mixed';
+      let p1Avatar = '🚀', p2Avatar = '🦖';
+      let localPlayers = [
+        { name: 'Player 1', avatar: '🚀', score: 0, streak: 0, lastGame: 0 },
+        { name: 'Player 2', avatar: '🦖', score: 0, streak: 0, lastGame: 0 }
+      ];
+      let activeTurn = 0, activeGamePlayer = 0;
+      let quizPool = [], qIndex = 0, quizScore = 0, streak = 0, answered = false;
+      let earnedTime = 45, earnedLives = 3;
+
+      function showScreen(id) {
+        stopActiveGame();
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        const el = byId(id);
+        if (el) el.classList.add('active');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function updateHUD() {
+        const top = getTopGameScore();
+        const set = (id, v) => { const el = byId(id); if (el) el.textContent = v; };
+        set('hudCoins', saveData.coins || 0);
+        set('shopCoins', saveData.coins || 0);
+        set('hudStars', saveData.stars || 0);
+        set('hudQs', saveData.totalAnswered || 0);
+        set('homeStars', saveData.stars || 0);
+        set('homeBest', top);
+        set('homeQuests', (saveData.bestQuiz || 0) + '/10');
+        set('homeAnswered', saveData.totalAnswered || 0);
+        const isInf = saveData.playMode !== 'classic_100';
+        const tb = byId('infiniteToggleBtn');
+        if (tb) {
+          tb.textContent = isInf ? 'Infinite Mode: ON' : 'Infinite Mode: OFF';
+          tb.classList.toggle('off', !isInf);
+        }
+        document.querySelectorAll('#modePills .mode-btn').forEach(b => {
+          b.classList.toggle('selected', b.getAttribute('data-mode') === saveData.playMode);
+        });
+      }
+
+      function renderAvatars(containerId, current, onPick) {
+        const el = byId(containerId);
+        if (!el) return;
+        el.innerHTML = '';
+        AVATARS.forEach(av => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'av-btn' + (av === current ? ' selected' : '');
+          btn.textContent = av;
+          btn.addEventListener('click', () => {
+            onPick(av);
+            renderAvatars(containerId, av, onPick);
+            playTone(580, 0.05, 'sine', 0.07);
+          });
+          el.appendChild(btn);
+        });
+      }
+
+      function renderTopics() {
+        const grid = byId('topicGrid');
+        if (!grid) return;
+        grid.innerHTML = '';
+        TOPICS.forEach(t => {
+          const card = document.createElement('div');
+          card.className = 'topic-card' + (t.id === selectedTopic ? ' selected' : '');
+          card.innerHTML = `<div class="topic-emoji">${t.emoji}</div><div class="topic-name">${t.name}</div>`;
+          card.addEventListener('click', () => {
+            selectedTopic = t.id;
+            renderTopics();
+            playTone(560, 0.05, 'sine', 0.08);
+          });
+          grid.appendChild(card);
+        });
+      }
+
+      function updateTurnBanner() {
+        const tb = byId('turnBanner');
+        const tl = byId('turnLabel');
+        const ms = byId('miniScores');
+        if (!tb || !tl || !ms) return;
+        if (playerMode !== 'local2p') { tb.classList.remove('show'); return; }
+        tb.className = 'turn-banner show ' + (activeTurn === 0 ? 'p1' : 'p2');
+        const p = localPlayers[activeTurn];
+        tl.textContent = `${p.avatar} ${p.name}'s Turn!`;
+        ms.innerHTML = localPlayers.map(pl => `<span class="mini-score-pill">${pl.avatar} ${pl.name}: ${pl.score}</span>`).join('');
+      }
+
+      function startQuiz(topicId) {
+        lastTopic = topicId || 'mixed';
+        if (playerMode === 'online') {
+          showToast('Use 2 Players (Same Device) when offline!');
+          return;
+        }
+        if (playerMode === 'local2p') {
+          const n1 = byId('p1Name');
+          const n2 = byId('p2Name');
+          localPlayers[0] = { name: (n1 && n1.value.trim()) || 'Player 1', avatar: p1Avatar, score: 0, streak: 0, lastGame: 0 };
+          localPlayers[1] = { name: (n2 && n2.value.trim()) || 'Player 2', avatar: p2Avatar, score: 0, streak: 0, lastGame: 0 };
+          activeTurn = 0;
+          activeGamePlayer = 0;
+        }
+        quizPool = buildQuestionSet(lastTopic);
+        qIndex = 0; quizScore = 0; streak = 0; answered = false;
+        showScreen('screenQuiz');
+        renderQuestion();
+      }
+
+      function renderQuestion() {
+        answered = false;
+        const q = quizPool[qIndex];
+        if (!q) return;
+        const topicObj = TOPICS.find(t => t.id === q.cat) || TOPICS[0];
+        updateTurnBanner();
+        const qc = byId('qCounter'); if (qc) qc.textContent = `Question ${qIndex + 1} of 10`;
+        const qs = byId('qStreak'); if (qs) qs.textContent = `🔥 Streak: ${playerMode === 'local2p' ? localPlayers[activeTurn].streak : streak}`;
+        const pf = byId('progressFill'); if (pf) pf.style.width = `${(qIndex / 10) * 100}%`;
+        const qcat = byId('qCategory'); if (qcat) qcat.textContent = `${topicObj.emoji} ${topicObj.name}`;
+        const qt = byId('qText'); if (qt) qt.textContent = q.q;
+        const fb = byId('feedbackBox'); if (fb) fb.className = 'feedback-box';
+        const nr = byId('nextRow'); if (nr) nr.classList.remove('show');
+
+        const letters = ['A', 'B', 'C', 'D'];
+        const optGrid = byId('optionsGrid');
+        if (!optGrid) return;
+        optGrid.innerHTML = '';
+        const shuffledOpts = shuffle(q.a.map((text, idx) => ({ text, isCorrect: idx === q.correct })));
+        shuffledOpts.forEach((opt, i) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'opt-btn';
+          btn.innerHTML = `<span class="opt-letter">${letters[i]}</span><span>${opt.text}</span>`;
+          btn.addEventListener('click', () => selectAnswer(btn, opt.isCorrect, shuffledOpts, q.fact));
+          optGrid.appendChild(btn);
+        });
+      }
+
+      function selectAnswer(clickedBtn, isCorrect, allOpts, fact) {
+        if (answered) return;
+        answered = true;
+        document.querySelectorAll('#optionsGrid .opt-btn').forEach((b, i) => {
+          b.disabled = true;
+          if (allOpts[i] && allOpts[i].isCorrect) b.classList.add('correct');
+        });
+        const fb = byId('feedbackBox');
+        const fbe = byId('fbEmoji');
+        const fbt = byId('fbTitle');
+        const fbf = byId('fbFact');
+        if (isCorrect) {
+          if (playerMode === 'local2p') { localPlayers[activeTurn].score++; localPlayers[activeTurn].streak++; }
+          else { quizScore++; streak++; }
+          sfxCorrect();
+          burstConfetti(26);
+          if (fb) fb.className = 'feedback-box good show';
+          if (fbe) fbe.textContent = '🎉';
+          if (fbt) fbt.textContent = playerMode === 'local2p' ? `${localPlayers[activeTurn].name} got it!` : 'Awesome! You got it!';
+        } else {
+          if (playerMode === 'local2p') localPlayers[activeTurn].streak = 0;
+          else streak = 0;
+          clickedBtn.classList.add('wrong');
+          sfxWrong();
+          if (fb) fb.className = 'feedback-box oops show';
+          if (fbe) fbe.textContent = '💡';
+          if (fbt) fbt.textContent = 'Good try! Cool fact:';
+        }
+        if (fbf) fbf.textContent = fact;
+        saveData.totalAnswered = (saveData.totalAnswered || 0) + 1;
+        persistSave();
+        updateTurnBanner();
+        const pf = byId('progressFill'); if (pf) pf.style.width = `${((qIndex + 1) / 10) * 100}%`;
+        const nb = byId('nextBtn'); if (nb) nb.textContent = qIndex === 9 ? '🏆 Unlock All 10 Arcade Games!' : 'Next Question ➡️';
+        const nr = byId('nextRow'); if (nr) nr.classList.add('show');
+      }
+
+      function renderMatchBoard() {
+        const mb = byId('matchBoard');
+        const rows = byId('matchBoardRows');
+        if (!mb || !rows) return;
+        if (playerMode !== 'local2p') { mb.classList.remove('show'); return; }
+        mb.classList.add('show');
+        const list = localPlayers.slice().sort((a, b) => (b.score - a.score) || (b.lastGame - a.lastGame));
+        rows.innerHTML = list.map((p, i) => `
+          <div class="mb-row ${i === 0 ? 'winner' : ''}">
+            <span>${i === 0 ? '👑 ' : ''}${p.avatar} ${p.name}</span>
+            <span>Quiz: ${p.score} • Game: ${p.lastGame}</span>
+          </div>
+        `).join('');
+      }
+
+      function renderArcadeGrid() {
+        const grid = byId('arcadeGrid');
+        if (!grid) return;
+        grid.innerHTML = '';
+        GAMES.forEach(g => {
+          const unlocked = getUnlockedLevel(g.id);
+          const selected = getSelectedLevel(g.id);
+          const best = (saveData.highScores && saveData.highScores[g.id]) || 0;
+          const card = document.createElement('div');
+          card.className = 'game-card';
+
+          const lvlHtml = [1, 2, 3].map(lv => {
+            const isOpen = lv <= unlocked;
+            const isSel = lv === selected;
+            const cls = 'lvl-btn' + (isSel ? ` active lv${lv}` : (!isOpen ? ' locked' : ''));
+            const label = isOpen ? `Lv ${lv}` : `🔒 ${LEVEL_COSTS[lv]}🪙`;
+            return `<button type="button" class="${cls}" data-game="${g.id}" data-lv="${lv}">${label}</button>`;
+          }).join('');
+
+          card.innerHTML = `
+            <div class="g-icon">${g.icon}</div>
+            <h3>${g.name}</h3>
+            <p>${g.desc}</p>
+            <div class="game-best">🏆 Best: ${best}</div>
+            <div class="lvl-row">${lvlHtml}</div>
+            <button type="button" class="play-game-btn" data-play="${g.id}">▶ PLAY ${LEVEL_NAMES[selected]}</button>
+          `;
+
+          card.querySelectorAll('.lvl-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const lv = Number(btn.getAttribute('data-lv'));
+              if (lv <= unlocked) {
+                saveData.selectedLevels[g.id] = lv;
+                persistSave();
+                renderArcadeGrid();
+                playTone(620, 0.05, 'sine', 0.08);
+              } else {
+                if (lv === 3 && unlocked < 2) {
+                  showToast('Unlock Lv 2 PRO first!');
+                  sfxWrong();
+                  return;
+                }
+                const cost = LEVEL_COSTS[lv];
+                if ((saveData.coins || 0) >= cost) {
+                  saveData.coins -= cost;
+                  saveData.unlockedLevels[g.id] = lv;
+                  saveData.selectedLevels[g.id] = lv;
+                  persistSave();
+                  renderArcadeGrid();
+                  sfxFanfare();
+                  burstConfetti(45);
+                  showToast(`🎉 Unlocked ${g.name} ${LEVEL_NAMES[lv]}!`);
+                } else {
+                  showToast(`Need ${cost - (saveData.coins || 0)} more 🪙 coins!`);
+                  sfxWrong();
+                }
+              }
+            });
+          });
+
+          const playBtn = card.querySelector('.play-game-btn');
+          if (playBtn) {
+            playBtn.addEventListener('click', () => {
+              activeGamePlayer = 0;
+              launchGame(g.id);
+            });
+          }
+          grid.appendChild(card);
+        });
+      }
+
+      function showRewardScreen() {
+        const bestScore = playerMode === 'local2p' ? Math.max(localPlayers[0].score, localPlayers[1].score) : quizScore;
+        const quizCoinsEarned = bestScore * 10 + (bestScore >= 8 ? 25 : (bestScore >= 5 ? 10 : 0));
+        saveData.stars = (saveData.stars || 0) + bestScore;
+        saveData.coins = (saveData.coins || 0) + quizCoinsEarned;
+        saveData.questsDone = (saveData.questsDone || 0) + 1;
+        if (bestScore > (saveData.bestQuiz || 0)) saveData.bestQuiz = bestScore;
+        persistSave();
+
+        earnedTime = 30 + bestScore * 4;
+        earnedLives = bestScore >= 8 ? 5 : (bestScore >= 5 ? 4 : 3);
+        const set = (id, v) => { const el = byId(id); if (el) el.textContent = v; };
+        set('rewardScore', playerMode === 'local2p' ? `${localPlayers[0].score}-${localPlayers[1].score}` : `${quizScore}/10`);
+        set('rewardHeadline',
+          playerMode === 'local2p'
+            ? (localPlayers[0].score === localPlayers[1].score ? "It's a TIE! Arcade Tie-Breaker! 🤝" : `👑 ${localPlayers[0].score > localPlayers[1].score ? localPlayers[0].name : localPlayers[1].name} Wins!`)
+            : (quizScore >= 8 ? 'LEGENDARY GENIUS! 🌟' : 'Awesome Job, Hero! 🚀')
+        );
+        set('bonusTime', `⏱️ ${earnedTime}s Game Time`);
+        set('bonusLives', `❤️ ${earnedLives} Lives`);
+        set('bonusStars', `⭐ +${bestScore} Stars`);
+        set('bonusCoins', `🪙 +${quizCoinsEarned} Coins`);
+
+        sfxFanfare();
+        burstConfetti(60);
+        renderMatchBoard();
+        renderArcadeGrid();
+        showScreen('screenReward');
+      }
+
+      /* ============================================================
+         7. SAVE CODE BACKUP & RESTORE (QP1 Base64)
+      ============================================================ */
+      function buildSaveCode() {
+        const payload = {
+          version: 1,
+          coins: Number(saveData.coins) || 0,
+          stars: Number(saveData.stars) || 0,
+          totalQuestions: Number(saveData.totalAnswered) || 0,
+          bestQuiz: Number(saveData.bestQuiz) || 0,
+          questsDone: Number(saveData.questsDone) || 0,
+          highScores: saveData.highScores || {},
+          unlockedLevels: saveData.unlockedLevels || {},
+          selectedLevels: saveData.selectedLevels || {},
+          seenQuestions: Array.isArray(saveData.usedTriviaIds) ? saveData.usedTriviaIds : [],
+          playMode: saveData.playMode || 'infinite_mix'
+        };
+        return 'QP1:' + btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+      }
+
+      function openSaveModal() {
+        const backdrop = byId('saveModalBackdrop');
+        const expEl = byId('exportSaveCode');
+        const impEl = byId('importSaveCode');
+        const expFb = byId('exportFeedback');
+        const impFb = byId('importFeedback');
+        if (!backdrop || !expEl) return;
+        try {
+          expEl.value = buildSaveCode();
+          if (expFb) { expFb.textContent = ''; expFb.className = 'save-feedback'; }
+          if (impFb) { impFb.textContent = ''; impFb.className = 'save-feedback'; }
+          if (impEl) impEl.value = '';
+        } catch (e) {
+          if (expFb) { expFb.textContent = 'Could not generate save code.'; expFb.className = 'save-feedback err'; }
+        }
+        backdrop.classList.add('show');
+        backdrop.setAttribute('aria-hidden', 'false');
+        playTone(620, 0.06, 'sine', 0.08);
+      }
+
+      function closeSaveModal() {
+        const backdrop = byId('saveModalBackdrop');
+        if (!backdrop) return;
+        backdrop.classList.remove('show');
+        backdrop.setAttribute('aria-hidden', 'true');
+      }
+
+      function copyExportCode() {
+        const expEl = byId('exportSaveCode');
+        const expFb = byId('exportFeedback');
+        if (!expEl) return;
+        const code = expEl.value;
+        const done = () => {
+          if (expFb) { expFb.textContent = '✅ Code copied! Keep it safe.'; expFb.className = 'save-feedback ok'; }
+          showToast('Save code copied!');
+          sfxCoin();
+        };
+        const fallback = () => {
+          try {
+            expEl.focus();
+            expEl.select();
+            expEl.setSelectionRange(0, code.length);
+            if (document.execCommand('copy')) { done(); return; }
+          } catch (e) {}
+          if (expFb) { expFb.textContent = 'Select the code above and copy manually.'; expFb.className = 'save-feedback err'; }
+        };
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(code).then(done).catch(fallback);
+        } else {
+          fallback();
+        }
+      }
+
+      function restoreFromSaveCode() {
+        const impEl = byId('importSaveCode');
+        const impFb = byId('importFeedback');
+        if (!impEl) return;
+        const raw = (impEl.value || '').trim();
+        if (!raw.startsWith('QP1:')) {
+          if (impFb) { impFb.textContent = 'Save code must start with "QP1:".'; impFb.className = 'save-feedback err'; }
+          sfxWrong();
+          return;
+        }
+        try {
+          const parsed = JSON.parse(decodeURIComponent(escape(atob(raw.slice(4).trim()))));
+          if (!parsed || typeof parsed !== 'object') throw new Error('bad');
+          saveData = Object.assign({}, defaultSave, saveData, {
+            coins: Math.max(0, Number(parsed.coins) || 0),
+            stars: Math.max(0, Number(parsed.stars) || 0),
+            totalAnswered: Math.max(0, Number(parsed.totalQuestions != null ? parsed.totalQuestions : parsed.totalAnswered) || 0),
+            bestQuiz: Math.max(0, Number(parsed.bestQuiz) || 0),
+            questsDone: Math.max(0, Number(parsed.questsDone) || 0),
+            highScores: Object.assign({}, saveData.highScores || {}, (parsed.highScores && typeof parsed.highScores === 'object') ? parsed.highScores : {}),
+            unlockedLevels: Object.assign({}, saveData.unlockedLevels || {}, (parsed.unlockedLevels && typeof parsed.unlockedLevels === 'object') ? parsed.unlockedLevels : {}),
+            selectedLevels: Object.assign({}, saveData.selectedLevels || {}, (parsed.selectedLevels && typeof parsed.selectedLevels === 'object') ? parsed.selectedLevels : {}),
+            usedTriviaIds: Array.isArray(parsed.seenQuestions) ? parsed.seenQuestions : [],
+            playMode: parsed.playMode || saveData.playMode || 'infinite_mix'
+          });
+          persistSave();
+          renderArcadeGrid();
+          const expEl = byId('exportSaveCode'); if (expEl) expEl.value = buildSaveCode();
+          if (impFb) { impFb.textContent = `🎉 Restored! ${saveData.coins} coins & ${saveData.stars} stars loaded.`; impFb.className = 'save-feedback ok'; }
+          showToast('Save restored!');
+          sfxFanfare();
+          burstConfetti(35);
+        } catch (e) {
+          if (impFb) { impFb.textContent = 'That code looks incomplete or damaged.'; impFb.className = 'save-feedback err'; }
+          sfxWrong();
+        }
+      }
+
+      /* ============================================================
+         8. 10-GAME ARCADE ENGINE
+      ============================================================ */
+      let canvas = null, ctx = null, W = 760, H = 440;
+      let currentGame = null, currentLevel = 1, gameLoopId = null, timerIntervalId = null, gameActive = false;
+      let gScore = 0, gTimeLeft = 45, gLives = 3, frameCount = 0;
+      const keys = { left: false, right: false, action: false };
+      let particles = [], gs = {};
+
+      function stopActiveGame() {
+        gameActive = false;
+        if (gameLoopId) cancelAnimationFrame(gameLoopId);
+        if (timerIntervalId) clearInterval(timerIntervalId);
+        gameLoopId = null; timerIntervalId = null;
+      }
+
+      function launchGame(id) {
+        currentGame = id;
+        currentLevel = getSelectedLevel(id);
+        const meta = GAMES.find(g => g.id === id);
+        if (!meta) return;
+        const set = (elId, v) => { const el = byId(elId); if (el) el.textContent = v; };
+        set('arcadeTitle', `${meta.icon} ${meta.name}`);
+        set('arcadeLvlTag', `${LEVEL_NAMES[currentLevel]} • ${LEVEL_MULT[currentLevel]}x🪙`);
+        set('arcadeHint', meta.hint);
+        const pTag = byId('arcadePlayerTag');
+        if (pTag) {
+          if (playerMode === 'local2p') { pTag.style.display = 'inline'; pTag.textContent = `${localPlayers[activeGamePlayer].avatar} ${localPlayers[activeGamePlayer].name}`; }
+          else pTag.style.display = 'none';
+        }
+        showScreen('screenGame');
+        startArcadeRun();
+      }
+
+      function startArcadeRun() {
+        stopActiveGame();
+        gScore = 0; gTimeLeft = earnedTime; gLives = earnedLives; frameCount = 0; particles = [];
+        const gop = byId('gameOverPanel'); if (gop) gop.classList.remove('show');
+        const lr = byId('ctrlLR'), dpad = byId('ctrlDpad'), act = byId('btnAction');
+        if (lr) lr.style.display = ['space', 'gems', 'brick', 'dino', 'flappy'].includes(currentGame) ? 'flex' : 'none';
+        if (dpad) dpad.classList.toggle('show', currentGame === 'snake');
+        if (act) {
+          act.style.display = ['space', 'dino', 'flappy'].includes(currentGame) ? 'inline-block' : 'none';
+          act.textContent = currentGame === 'space' ? '🔥 BLAST' : (currentGame === 'dino' ? '⬆️ JUMP' : '🚀 BOOST');
+        }
+        const bl = byId('btnLeft'), br = byId('btnRight');
+        if (bl) bl.style.display = ['space', 'gems', 'brick'].includes(currentGame) ? 'inline-block' : 'none';
+        if (br) br.style.display = ['space', 'gems', 'brick'].includes(currentGame) ? 'inline-block' : 'none';
+
+        initGameState(currentGame);
+        updateGameHUD();
+        gameActive = true;
+        timerIntervalId = setInterval(() => {
+          if (!gameActive) return;
+          gTimeLeft--; updateGameHUD();
+          if (gTimeLeft <= 0) endArcadeRun("⏰ Time's Up!");
+        }, 1000);
+        gameLoop();
+      }
+
+      function updateGameHUD() {
+        const gsEl = byId('gScore'); if (gsEl) gsEl.textContent = gScore;
+        const gtEl = byId('gTime'); if (gtEl) gtEl.textContent = Math.max(0, gTimeLeft);
+        const glEl = byId('gLives'); if (glEl) glEl.textContent = '❤️'.repeat(Math.max(0, gLives));
+      }
+
+      function spawnParticles(x, y, color, count) {
+        for (let i = 0; i < (count || 10); i++) {
+          particles.push({ x, y, vx: (Math.random() - 0.5) * 7, vy: (Math.random() - 0.5) * 7, r: Math.random() * 4 + 2, color, life: 1 });
+        }
+      }
+
+      function endArcadeRun(reason) {
+        stopActiveGame();
+        if (playerMode === 'local2p') localPlayers[activeGamePlayer].lastGame = gScore;
+        const mult = LEVEL_MULT[currentLevel] || 1;
+        const coinsEarned = Math.max(5, Math.round((gScore / 2) * mult));
+        addCoins(coinsEarned);
+
+        const prev = (saveData.highScores && saveData.highScores[currentGame]) || 0;
+        const isNew = gScore > prev;
+        if (isNew) { saveData.highScores[currentGame] = gScore; persistSave(); }
+        const meta = GAMES.find(g => g.id === currentGame) || GAMES[0];
+        const set = (id, v) => { const el = byId(id); if (el) el.textContent = v; };
+        set('goTitle', isNew ? '🏆 NEW HIGH SCORE!' : reason);
+        set('goStats', `You scored ${gScore} points in ${meta.name} (${LEVEL_NAMES[currentLevel]})!`);
+        set('goBestBadge', `🏆 ${meta.name} Best: ${saveData.highScores[currentGame] || 0}`);
+        set('goCoinsBadge', `🪙 +${coinsEarned} Coins (${mult}x)`);
+        const p2Btn = byId('btnGoP2Turn');
+        if (p2Btn) {
+          if (playerMode === 'local2p' && activeGamePlayer === 0) {
+            p2Btn.style.display = 'inline-flex';
+            p2Btn.textContent = `👥 ${localPlayers[1].avatar} ${localPlayers[1].name}'s Turn!`;
+          } else p2Btn.style.display = 'none';
+        }
+        const gop = byId('gameOverPanel'); if (gop) gop.classList.add('show');
+        sfxFanfare();
+        if (isNew) burstConfetti(60);
+      }
+
+      function initGameState(id) {
+        const lv = currentLevel || 1;
+        if (id === 'space') gs = { px: W / 2, py: H - 54, cd: 0, bullets: [], rocks: [], stars: [], bg: Array.from({ length: 40 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: Math.random() * 1.5 + 0.6 })) };
+        else if (id === 'gems') gs = { px: W / 2, py: H - 46, items: [] };
+        else if (id === 'dino') gs = { y: H - 90, vy: 0, ground: H - 90, obs: [], speed: lv === 1 ? 6 : (lv === 2 ? 8 : 10) };
+        else if (id === 'brick') {
+          const rows = lv === 1 ? 4 : (lv === 2 ? 5 : 6);
+          const bricks = [], colors = ['#ef4444', '#f97316', '#eab308', '#10b981', '#3b82f6', '#a855f7'];
+          for (let r = 0; r < rows; r++) for (let c = 0; c < 9; c++) bricks.push({ x: 38 + c * 76, y: 34 + r * 26, w: 68, h: 19, color: colors[r % colors.length], alive: true });
+          const bSpeed = lv === 1 ? 4.5 : (lv === 2 ? 5.8 : 7.0);
+          gs = { px: W / 2, pw: lv === 1 ? 118 : (lv === 2 ? 96 : 80), bx: W / 2, by: H - 70, bvx: bSpeed, bvy: -bSpeed, bricks };
+        } else if (id === 'snake') gs = { cell: 24, cols: Math.floor(W / 24), rows: Math.floor(H / 24), body: [{ x: 10, y: 9 }, { x: 9, y: 9 }, { x: 8, y: 9 }], dx: 1, dy: 0, nextDx: 1, nextDy: 0, food: { x: 18, y: 9 }, tickRate: lv === 1 ? 7 : (lv === 2 ? 5 : 4) };
+        else if (id === 'bubble') gs = { bubbles: [] };
+        else if (id === 'flappy') gs = { y: H / 2, vy: 0, pipes: [] };
+        else if (id === 'whack') { const holes = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) holes.push({ x: 200 + c * 180, y: 110 + r * 115 }); gs = { holes, activeIdx: -1, type: 'bot', timer: 0 }; }
+        else if (id === 'penalty') gs = { gx: W / 2, gvx: lv === 1 ? 4.0 : (lv === 2 ? 6.2 : 8.5), ball: null, msg: 'Tap inside the goal to shoot!', msgT: 0 };
+        else if (id === 'memory') {
+          const emojis = lv === 1 ? ['🚀', '🦖', '⚽', '💎', '🎮', '🦁'] : (lv === 2 ? ['🚀', '🦖', '⚽', '💎', '🎮', '🦁', '🍕', '⭐'] : ['🚀', '🦖', '⚽', '💎', '🎮', '🦁', '🍕', '⭐', '🤖', '🐉']);
+          const cols = lv === 3 ? 5 : 4;
+          const cw = lv === 3 ? 96 : 108, ch = 76;
+          const startX = (W - (cols * (cw + 16) - 16)) / 2;
+          gs = { cards: shuffle(emojis.concat(emojis)).map((e, i) => ({ emoji: e, flipped: false, matched: false, x: startX + (i % cols) * (cw + 16), y: 40 + Math.floor(i / cols) * 92, w: cw, h: ch })), first: null, lock: false };
+        }
+      }
+
+      function setSnakeDir(dx, dy) { if (currentGame === 'snake' && gameActive && !(dx === -gs.dx && dy === -gs.dy)) { gs.nextDx = dx; gs.nextDy = dy; } }
+      function dinoJump() { if (gs.y >= gs.ground - 2) { gs.vy = -14.5; sfxJump(); } }
+      function flappyJump() { gs.vy = -8.5; sfxJump(); }
+      function bubbleTap(x, y) { for (let i = gs.bubbles.length - 1; i >= 0; i--) { const b = gs.bubbles[i]; if (Math.hypot(x - b.x, y - b.y) < b.r + 12) { gs.bubbles.splice(i, 1); gScore += b.gold ? 40 : 15; updateGameHUD(); spawnParticles(b.x, b.y, b.gold ? '#fde047' : '#38bdf8', 10); sfxPop(); return; } } }
+      function whackTap(x, y) { if (gs.activeIdx < 0) return; const h = gs.holes[gs.activeIdx]; if (Math.hypot(x - h.x, y - h.y) < 52) { if (gs.type === 'gold') { gLives--; updateGameHUD(); sfxHit(); if (gLives <= 0) return endArcadeRun('💥 Spared the Gold Bot!'); } else { gScore += 25; updateGameHUD(); spawnParticles(h.x, h.y, '#34d399', 10); sfxPop(); } gs.activeIdx = -1; gs.timer = 12; } }
+      function penaltyShoot(tx, ty) { if (!gs.ball && ty <= 240) { gs.ball = { x: W / 2, y: H - 55, tx, ty, t: 0 }; sfxJump(); } }
+      function memoryTap(x, y) {
+        if (gs.lock) return;
+        for (const c of gs.cards) {
+          if (c.flipped || c.matched) continue;
+          if (x > c.x && x < c.x + c.w && y > c.y && y < c.y + c.h) {
+            c.flipped = true; sfxPop();
+            if (!gs.first) gs.first = c;
+            else if (gs.first.emoji === c.emoji) { c.matched = gs.first.matched = true; gs.first = null; gScore += 35; updateGameHUD(); sfxCoin(); if (gs.cards.every(k => k.matched)) return endArcadeRun('🏆 All Pairs Matched!'); }
+            else { gs.lock = true; const prev = gs.first; gs.first = null; setTimeout(() => { c.flipped = false; prev.flipped = false; gs.lock = false; }, 550); }
+            return;
+          }
+        }
+      }
+
+      function gameLoop() {
+        if (!gameActive || !ctx) return;
+        frameCount++;
+        switch (currentGame) {
+          case 'space': tickSpace(); break;
+          case 'gems': tickGems(); break;
+          case 'dino': tickDino(); break;
+          case 'brick': tickBrick(); break;
+          case 'snake': tickSnake(); break;
+          case 'bubble': tickBubble(); break;
+          case 'flappy': tickFlappy(); break;
+          case 'whack': tickWhack(); break;
+          case 'penalty': tickPenalty(); break;
+          case 'memory': tickMemory(); break;
+        }
+        particles = particles.filter(p => p.life > 0.04);
+        particles.forEach(p => {
+          p.x += p.vx; p.y += p.vy; p.life -= 0.04;
+          ctx.save(); ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        });
+        gameLoopId = requestAnimationFrame(gameLoop);
+      }
+
+      function tickSpace() {
+        const lv = currentLevel || 1;
+        if (keys.left) gs.px -= 7.5; if (keys.right) gs.px += 7.5; gs.px = Math.max(30, Math.min(W - 30, gs.px));
+        ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        gs.bg.forEach(s => { s.y += s.v; if (s.y > H) { s.y = 0; s.x = Math.random() * W; } ctx.fillRect(s.x, s.y, 2, 2); });
+        if (gs.cd > 0) gs.cd--;
+        if (keys.action && gs.cd <= 0) { gs.bullets.push({ x: gs.px, y: gs.py - 20 }); gs.cd = lv === 3 ? 8 : 10; sfxLaser(); }
+        const spawnMod = lv === 1 ? 34 : (lv === 2 ? 24 : 16);
+        const speedBoost = lv === 1 ? 1 : (lv === 2 ? 1.35 : 1.75);
+        if (frameCount % spawnMod === 0) { const ufo = Math.random() < (lv === 1 ? 0.25 : 0.42); gs.rocks.push({ x: Math.random() * (W - 60) + 30, y: -25, r: 22, vy: (ufo ? 3.2 : 2.5) * speedBoost, ufo }); }
+        if (frameCount % 80 === 0) gs.stars.push({ x: Math.random() * (W - 40) + 20, y: -20, vy: 2.8 });
+        ctx.fillStyle = '#38bdf8';
+        for (let i = gs.bullets.length - 1; i >= 0; i--) { const b = gs.bullets[i]; b.y -= 10; ctx.fillRect(b.x - 3, b.y - 10, 6, 18); if (b.y < -20) gs.bullets.splice(i, 1); }
+        ctx.font = '32px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (let i = gs.rocks.length - 1; i >= 0; i--) {
+          const r = gs.rocks[i]; r.y += r.vy; ctx.fillText(r.ufo ? '👾' : '☄️', r.x, r.y);
+          let hit = false;
+          for (let j = gs.bullets.length - 1; j >= 0; j--) {
+            if (Math.hypot(gs.bullets[j].x - r.x, gs.bullets[j].y - r.y) < r.r + 8) {
+              gs.bullets.splice(j, 1); gs.rocks.splice(i, 1); gScore += r.ufo ? 30 : 15; updateGameHUD(); spawnParticles(r.x, r.y, '#fde047', 10); sfxCoin(); hit = true; break;
+            }
+          }
+          if (hit) continue;
+          if (Math.hypot(gs.px - r.x, gs.py - r.y) < r.r + 18) { gs.rocks.splice(i, 1); gLives--; updateGameHUD(); sfxHit(); if (gLives <= 0) return endArcadeRun('💥 Ship Hit!'); }
+          else if (r.y > H + 30) gs.rocks.splice(i, 1);
+        }
+        for (let i = gs.stars.length - 1; i >= 0; i--) {
+          const s = gs.stars[i]; s.y += s.vy; ctx.fillText('⭐', s.x, s.y);
+          if (Math.hypot(gs.px - s.x, gs.py - s.y) < 34) { gs.stars.splice(i, 1); gScore += 25; updateGameHUD(); sfxCoin(); }
+          else if (s.y > H + 30) gs.stars.splice(i, 1);
+        }
+        ctx.font = '40px sans-serif'; ctx.fillText('🚀', gs.px, gs.py);
+      }
+
+      function tickGems() {
+        const lv = currentLevel || 1;
+        if (keys.left) gs.px -= 8; if (keys.right) gs.px += 8; gs.px = Math.max(40, Math.min(W - 40, gs.px));
+        const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0f172a'); g.addColorStop(1, '#312e81'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(0, H - 24, W, 24);
+        const spawnMod = lv === 1 ? 28 : (lv === 2 ? 20 : 14);
+        const bombChance = lv === 1 ? 0.24 : (lv === 2 ? 0.34 : 0.44);
+        const spd = lv === 1 ? 3.2 : (lv === 2 ? 4.4 : 5.6);
+        if (frameCount % spawnMod === 0) {
+          const r = Math.random();
+          gs.items.push({ x: Math.random() * (W - 60) + 30, y: -25, vy: Math.random() * 2 + spd, type: r < bombChance ? 'rock' : (r < 0.65 ? 'gem' : 'coin') });
+        }
+        ctx.font = '32px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (let i = gs.items.length - 1; i >= 0; i--) {
+          const it = gs.items[i]; it.y += it.vy;
+          ctx.fillText(it.type === 'rock' ? '💣' : (it.type === 'gem' ? '💎' : '🪙'), it.x, it.y);
+          if (Math.abs(it.x - gs.px) < 46 && Math.abs(it.y - gs.py) < 26) {
+            gs.items.splice(i, 1);
+            if (it.type === 'rock') { gLives--; updateGameHUD(); sfxHit(); if (gLives <= 0) return endArcadeRun('💥 Boom!'); }
+            else { gScore += it.type === 'gem' ? 25 : 15; updateGameHUD(); sfxCoin(); spawnParticles(it.x, it.y, '#38bdf8', 8); }
+          } else if (it.y > H + 30) gs.items.splice(i, 1);
+        }
+        ctx.fillStyle = '#f59e0b'; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.roundRect(gs.px - 42, gs.py - 14, 84, 28, 12); ctx.fill(); ctx.stroke();
+        ctx.font = '20px sans-serif'; ctx.fillText('🧺', gs.px, gs.py + 1);
+      }
+
+      function tickDino() {
+        const lv = currentLevel || 1;
+        ctx.fillStyle = '#e0f2fe'; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#94a3b8'; ctx.fillRect(0, gs.ground + 24, W, H);
+        gs.vy += 0.72; gs.y += gs.vy; if (gs.y > gs.ground) { gs.y = gs.ground; gs.vy = 0; }
+        const spawnMod = lv === 1 ? 68 : (lv === 2 ? 52 : 40);
+        if (frameCount % spawnMod === 0) {
+          const bird = Math.random() < (lv === 1 ? 0.3 : 0.45);
+          gs.obs.push({ x: W + 30, y: bird ? gs.ground - 46 : gs.ground, bird, scored: false });
+        }
+        ctx.font = '40px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (let i = gs.obs.length - 1; i >= 0; i--) {
+          const o = gs.obs[i]; o.x -= gs.speed;
+          ctx.fillText(o.bird ? '🦅' : '🌵', o.x, o.y);
+          if (!o.scored && o.x < 100) { o.scored = true; gScore += 10; updateGameHUD(); sfxCoin(); }
+          if (Math.abs(o.x - 110) < 28 && Math.abs(o.y - gs.y) < 30) { gs.obs.splice(i, 1); gLives--; updateGameHUD(); sfxHit(); if (gLives <= 0) return endArcadeRun('💥 Ouch!'); }
+          else if (o.x < -50) gs.obs.splice(i, 1);
+        }
+        ctx.save(); ctx.translate(110, gs.y); ctx.scale(-1, 1); ctx.font = '48px sans-serif'; ctx.fillText('🦖', 0, 0); ctx.restore();
+      }
+
+      function tickBrick() {
+        if (keys.left) gs.px -= 8.5; if (keys.right) gs.px += 8.5; gs.px = Math.max(gs.pw / 2, Math.min(W - gs.pw / 2, gs.px));
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, W, H);
+        gs.bx += gs.bvx; gs.by += gs.bvy; if (gs.bx < 10 || gs.bx > W - 10) gs.bvx *= -1; if (gs.by < 10) gs.bvy *= -1;
+        if (gs.by > H - 44 && gs.by < H - 24 && Math.abs(gs.bx - gs.px) < gs.pw / 2 + 8) { gs.bvy = -Math.abs(gs.bvy); gs.bvx += (gs.bx - gs.px) * 0.08; sfxPop(); }
+        if (gs.by > H) { gLives--; updateGameHUD(); sfxHit(); gs.bx = W / 2; gs.by = H - 80; gs.bvx = 4.2; gs.bvy = -4.6; if (gLives <= 0) return endArcadeRun('💥 Out of Balls!'); }
+        let alive = 0;
+        gs.bricks.forEach(b => {
+          if (!b.alive) return; alive++;
+          ctx.fillStyle = b.color; ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 6); ctx.fill();
+          if (gs.bx > b.x && gs.bx < b.x + b.w && gs.by > b.y && gs.by < b.y + b.h) { b.alive = false; gs.bvy *= -1; gScore += 20; updateGameHUD(); sfxCoin(); }
+        });
+        if (!alive) return endArcadeRun('🏆 All Bricks Cleared!');
+        ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.roundRect(gs.px - gs.pw / 2, H - 34, gs.pw, 14, 7); ctx.fill();
+        ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(gs.bx, gs.by, 10, 0, Math.PI * 2); ctx.fill();
+      }
+
+      function tickSnake() {
+        ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, W, H);
+        if (frameCount % (gs.tickRate || 6) === 0) {
+          gs.dx = gs.nextDx; gs.dy = gs.nextDy;
+          const h = { x: gs.body[0].x + gs.dx, y: gs.body[0].y + gs.dy };
+          if (h.x < 0 || h.x >= gs.cols || h.y < 0 || h.y >= gs.rows || gs.body.some(s => s.x === h.x && s.y === h.y)) { sfxHit(); return endArcadeRun('💥 Snake Bonked!'); }
+          gs.body.unshift(h);
+          if (h.x === gs.food.x && h.y === gs.food.y) { gScore += 25; updateGameHUD(); sfxCoin(); gs.food = { x: Math.floor(Math.random() * gs.cols), y: Math.floor(Math.random() * gs.rows) }; }
+          else gs.body.pop();
+        }
+        ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(gs.food.x * gs.cell + gs.cell / 2, gs.food.y * gs.cell + gs.cell / 2, 10, 0, Math.PI * 2); ctx.fill();
+        gs.body.forEach((s, i) => { ctx.fillStyle = i === 0 ? '#34d399' : '#10b981'; ctx.beginPath(); ctx.roundRect(s.x * gs.cell + 2, s.y * gs.cell + 2, gs.cell - 4, gs.cell - 4, 6); ctx.fill(); });
+      }
+
+      function tickBubble() {
+        const lv = currentLevel || 1;
+        const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0ea5e9'); g.addColorStop(1, '#1e3a8a'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        const spawnMod = lv === 1 ? 26 : (lv === 2 ? 19 : 14);
+        const spdMult = lv === 1 ? 1 : (lv === 2 ? 1.4 : 1.85);
+        if (frameCount % spawnMod === 0) { const gold = Math.random() < 0.22; gs.bubbles.push({ x: Math.random() * (W - 80) + 40, y: H + 30, r: gold ? 22 : (Math.random() * (lv === 3 ? 8 : 12) + (lv === 3 ? 18 : 22)), vy: (gold ? 3.4 : (Math.random() * 1.6 + 1.8)) * spdMult, gold }); }
+        for (let i = gs.bubbles.length - 1; i >= 0; i--) {
+          const b = gs.bubbles[i]; b.y -= b.vy;
+          ctx.fillStyle = b.gold ? 'rgba(253,224,71,0.75)' : 'rgba(186,230,253,0.55)'; ctx.strokeStyle = b.gold ? '#fde047' : '#fff'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          if (b.y < -40) gs.bubbles.splice(i, 1);
+        }
+      }
+
+      function tickFlappy() {
+        const lv = currentLevel || 1;
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, W, H);
+        gs.vy += lv === 3 ? 0.52 : 0.45; gs.y += gs.vy;
+        const spawnMod = lv === 1 ? 85 : (lv === 2 ? 68 : 54);
+        const gapH = lv === 1 ? 142 : (lv === 2 ? 118 : 98);
+        const pipeSpd = lv === 1 ? 4.2 : (lv === 2 ? 5.3 : 6.4);
+        if (frameCount % spawnMod === 0) gs.pipes.push({ x: W + 40, gapY: Math.random() * 170 + 70, gapH, scored: false });
+        ctx.fillStyle = lv === 3 ? '#ec4899' : (lv === 2 ? '#f59e0b' : '#8b5cf6');
+        for (let i = gs.pipes.length - 1; i >= 0; i--) {
+          const p = gs.pipes[i]; p.x -= pipeSpd;
+          ctx.fillRect(p.x, 0, 56, p.gapY); ctx.fillRect(p.x, p.gapY + p.gapH, 56, H);
+          if (!p.scored && p.x + 56 < 160) { p.scored = true; gScore += 20; updateGameHUD(); sfxCoin(); }
+          if (160 > p.x - 16 && 160 < p.x + 72 && (gs.y < p.gapY + 14 || gs.y > p.gapY + p.gapH - 14)) { sfxHit(); return endArcadeRun('💥 Gate Crash!'); }
+          if (p.x < -70) gs.pipes.splice(i, 1);
+        }
+        if (gs.y < 10 || gs.y > H - 10) { sfxHit(); return endArcadeRun('💥 Off Course!'); }
+        ctx.font = '38px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🛸', 160, gs.y);
+      }
+
+      function tickWhack() {
+        const lv = currentLevel || 1;
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, W, H);
+        gs.timer--;
+        if (gs.timer <= 0) { gs.activeIdx = Math.floor(Math.random() * gs.holes.length); gs.type = Math.random() < (lv === 1 ? 0.18 : 0.3) ? 'gold' : 'bot'; gs.timer = lv === 1 ? 48 : (lv === 2 ? 32 : 22); }
+        ctx.font = '52px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        gs.holes.forEach((h, i) => { ctx.fillStyle = '#020617'; ctx.beginPath(); ctx.ellipse(h.x, h.y + 18, 46, 20, 0, 0, Math.PI * 2); ctx.fill(); if (i === gs.activeIdx) ctx.fillText(gs.type === 'gold' ? '🤩' : '🤖', h.x, h.y - 4); });
+      }
+
+      function tickPenalty() {
+        ctx.fillStyle = '#15803d'; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#f8fafc'; ctx.fillRect(140, 50, 480, 140);
+        ctx.fillStyle = '#166534'; ctx.fillRect(152, 62, 456, 128);
+        gs.gx += gs.gvx; if (gs.gx < 195 || gs.gx > 565) gs.gvx *= -1;
+        ctx.font = '56px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🧤', gs.gx, 140);
+        if (gs.ball) {
+          gs.ball.t += 0.08;
+          const bx = gs.ball.x + (gs.ball.tx - gs.ball.x) * gs.ball.t;
+          const by = gs.ball.y + (gs.ball.ty - gs.ball.y) * gs.ball.t;
+          ctx.font = '34px sans-serif'; ctx.fillText('⚽', bx, by);
+          if (gs.ball.t >= 1) {
+            if (Math.abs(bx - gs.gx) < 52) { gs.msg = '🧤 SAVED!'; sfxWrong(); }
+            else if (bx > 152 && bx < 608 && by > 62 && by < 190) { gScore += 30; updateGameHUD(); gs.msg = '⚽ GOOOAL! +30'; sfxCoin(); spawnParticles(bx, by, '#fde047', 14); }
+            else { gs.msg = '❌ Missed!'; sfxWrong(); }
+            gs.msgT = 50; gs.ball = null;
+          }
+        } else { ctx.font = '38px sans-serif'; ctx.fillText('⚽', W / 2, H - 55); }
+        if (gs.msgT > 0) { gs.msgT--; ctx.font = 'bold 28px sans-serif'; ctx.fillStyle = '#fde047'; ctx.fillText(gs.msg, W / 2, 260); }
+      }
+
+      function tickMemory() {
+        ctx.fillStyle = '#1e1b4b'; ctx.fillRect(0, 0, W, H);
+        ctx.font = '40px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        gs.cards.forEach(c => {
+          ctx.fillStyle = c.matched ? '#10b981' : (c.flipped ? '#f8fafc' : '#4f46e5');
+          ctx.strokeStyle = c.matched ? '#6ee7b7' : '#a5b4fc'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.roundRect(c.x, c.y, c.w, c.h, 12); ctx.fill(); ctx.stroke();
+          ctx.fillText(c.flipped || c.matched ? c.emoji : '❓', c.x + c.w / 2, c.y + c.h / 2 + 2);
+        });
+      }
+
+      /* ============================================================
+         9. SAFE DOMCONTENTLOADED INITIALIZATION
+      ============================================================ */
+      function on(id, ev, fn) {
+        const el = byId(id);
+        if (el) el.addEventListener(ev, fn);
+      }
+
+      function bindHold(id, prop, onDown) {
+        const el = byId(id);
+        if (!el) return;
+        el.addEventListener('pointerdown', e => { e.preventDefault(); keys[prop] = true; if (onDown) onDown(); });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => {
+          el.addEventListener(ev, e => { e.preventDefault(); keys[prop] = false; });
+        });
+      }
+
+      function getCanvasCoords(e) {
+        const r = canvas.getBoundingClientRect();
+        return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        loadSave();
+        initStars();
+
+        confettiCanvas = byId('confettiCanvas');
+        if (confettiCanvas) cCtx = confettiCanvas.getContext('2d');
+        window.addEventListener('resize', resizeConfetti);
+        resizeConfetti();
+
+        canvas = byId('gameCanvas');
+        if (canvas) {
+          ctx = canvas.getContext('2d');
+          let dragging = false;
+          canvas.addEventListener('pointerdown', e => {
+            if (!gameActive) return;
+            dragging = true;
+            const pt = getCanvasCoords(e);
+            if (['space', 'gems', 'brick'].includes(currentGame)) gs.px = Math.max(40, Math.min(W - 40, pt.x));
+            if (currentGame === 'dino') dinoJump();
+            if (currentGame === 'flappy') flappyJump();
+            if (currentGame === 'bubble') bubbleTap(pt.x, pt.y);
+            if (currentGame === 'whack') whackTap(pt.x, pt.y);
+            if (currentGame === 'penalty') penaltyShoot(pt.x, pt.y);
+            if (currentGame === 'memory') memoryTap(pt.x, pt.y);
+          });
+          canvas.addEventListener('pointermove', e => {
+            if (!dragging || !gameActive) return;
+            const pt = getCanvasCoords(e);
+            if (['space', 'gems', 'brick'].includes(currentGame)) gs.px = Math.max(40, Math.min(W - 40, pt.x));
+          });
+          window.addEventListener('pointerup', () => { dragging = false; });
+        }
+
+        // Player mode tabs
+        document.querySelectorAll('#playerTabs .ptab-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            playerMode = btn.getAttribute('data-pmode') || 'solo';
+            document.querySelectorAll('#playerTabs .ptab-btn').forEach(b => b.classList.toggle('active', b === btn));
+            const p2 = byId('panelLocal2p'); if (p2) p2.classList.toggle('show', playerMode === 'local2p');
+            const po = byId('panelOnline'); if (po) po.classList.toggle('show', playerMode === 'online');
+            playTone(600, 0.05, 'sine', 0.08);
+          });
+        });
+
+        renderAvatars('p1Avatars', p1Avatar, v => { p1Avatar = v; });
+        renderAvatars('p2Avatars', p2Avatar, v => { p2Avatar = v; });
+
+        // Top HUD & Save Modal
+        on('brandHomeBtn', 'click', () => showScreen('screenHome'));
+        on('btnOpenSaveModal', 'click', openSaveModal);
+        on('btnCloseSaveModal', 'click', closeSaveModal);
+        on('saveModalBackdrop', 'click', e => { if (e.target && e.target.id === 'saveModalBackdrop') closeSaveModal(); });
+        on('btnCopySaveCode', 'click', copyExportCode);
+        on('btnRestoreSaveCode', 'click', restoreFromSaveCode);
+        on('soundToggle', 'click', function () {
+          soundOn = !soundOn;
+          this.textContent = soundOn ? '🔊' : '🔇';
+        });
+
+        // Quest start buttons
+        on('btnStartMixed', 'click', () => startQuiz('mixed'));
+        on('btnStartTopic', 'click', () => startQuiz(selectedTopic));
+        on('btnNewQuestReward', 'click', () => startQuiz(lastTopic));
+
+        // Question Engine mode toggles
+        on('infiniteToggleBtn', 'click', () => {
+          saveData.playMode = saveData.playMode === 'classic_100' ? 'infinite_mix' : 'classic_100';
+          persistSave();
+          playTone(600, 0.06, 'sine', 0.08);
+        });
+        document.querySelectorAll('#modePills .mode-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            saveData.playMode = btn.getAttribute('data-mode') || 'infinite_mix';
+            persistSave();
+            playTone(600, 0.05, 'sine', 0.08);
+          });
+        });
+
+        // Quiz next button
+        on('nextBtn', 'click', () => {
+          if (qIndex < 9) {
+            qIndex++;
+            if (playerMode === 'local2p') activeTurn = activeTurn === 0 ? 1 : 0;
+            renderQuestion();
+          } else {
+            showRewardScreen();
+          }
+        });
+
+        // Game Over buttons
+        on('btnGoP2Turn', 'click', () => { activeGamePlayer = 1; launchGame(currentGame); });
+        on('btnGoReplay', 'click', () => startArcadeRun());
+        on('btnGoAllGames', 'click', () => { renderMatchBoard(); renderArcadeGrid(); showScreen('screenReward'); });
+        on('btnGoQuest', 'click', () => startQuiz('mixed'));
+
+        // Arcade touch controls
+        bindHold('btnLeft', 'left');
+        bindHold('btnRight', 'right');
+        bindHold('btnAction', 'action', () => {
+          if (currentGame === 'dino') dinoJump();
+          if (currentGame === 'flappy') flappyJump();
+        });
+        on('btnSnakeUp', 'click', () => setSnakeDir(0, -1));
+        on('btnSnakeLeft', 'click', () => setSnakeDir(-1, 0));
+        on('btnSnakeDown', 'click', () => setSnakeDir(0, 1));
+        on('btnSnakeRight', 'click', () => setSnakeDir(1, 0));
+
+        // Keyboard controls
+        window.addEventListener('keydown', e => {
+          if (['ArrowLeft', 'KeyA'].includes(e.code)) keys.left = true;
+          if (['ArrowRight', 'KeyD'].includes(e.code)) keys.right = true;
+          if (e.code === 'Space') {
+            keys.action = true;
+            if (gameActive) {
+              e.preventDefault();
+              if (currentGame === 'dino') dinoJump();
+              if (currentGame === 'flappy') flappyJump();
+            }
+          }
+          if (gameActive && currentGame === 'snake') {
+            if (['ArrowUp', 'KeyW'].includes(e.code)) setSnakeDir(0, -1);
+            if (['ArrowDown', 'KeyS'].includes(e.code)) setSnakeDir(0, 1);
+            if (['ArrowLeft', 'KeyA'].includes(e.code)) setSnakeDir(-1, 0);
+            if (['ArrowRight', 'KeyD'].includes(e.code)) setSnakeDir(1, 0);
+          }
+        });
+        window.addEventListener('keyup', e => {
+          if (['ArrowLeft', 'KeyA'].includes(e.code)) keys.left = false;
+          if (['ArrowRight', 'KeyD'].includes(e.code)) keys.right = false;
+          if (e.code === 'Space') keys.action = false;
+        });
+
+        renderTopics();
+        updateHUD();
+      });
+    })();
+  </script>
+</body>
+</html>
