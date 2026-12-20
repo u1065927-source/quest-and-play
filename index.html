@@ -152,7 +152,7 @@
     <span class="pill gold">🪙 <span id="statCoins">0</span></span>
     <span class="pill">⭐ <span id="statStars">0</span></span>
     <span class="pill">♾️ <span id="statTotalQ">0</span></span>
-    <button class="icon-btn" id="btnSaveModal" type="button">💾 Save</button>
+    <button class="icon-btn" id="btnSaveModal" type="button">☁️ Auto-Save</button>
     <button class="icon-btn" id="btnSound" type="button">🔊</button>
   </div>
 </header>
@@ -308,25 +308,25 @@
   </section>
 </main>
 
-<!-- SAVE / BACKUP MODAL -->
+<!-- AUTO CLOUD PROFILE MODAL -->
 <div class="modal-backdrop" id="saveModal">
   <div class="modal">
-    <h2>💾 Backup &amp; Restore Save</h2>
-    <p class="muted">Copy this code to keep your coins, stars, high scores, and unlocked levels safe across updates or devices.</p>
-    <textarea id="exportCodeBox" rows="3" readonly style="width:100%; font-family:monospace; font-size:0.8rem;"></textarea>
-    <div class="row" style="margin:8px 0 16px;">
-      <button class="btn gold" id="btnCopySave" type="button">Copy Save Code</button>
+    <h2>☁️ Automatic Cloud Save</h2>
+    <p class="muted">No codes to copy! Coins, stars, high scores, and unlocked levels save automatically on this device and sync to his profile.</p>
+    <label for="profileNameInput" style="display:block; font-weight:700; font-size:0.88rem; margin-bottom:6px;">Player Name</label>
+    <input id="profileNameInput" type="text" maxlength="14" placeholder="e.g. Josh" style="width:100%; margin-bottom:10px;" />
+    <label for="profilePinInput" style="display:block; font-weight:700; font-size:0.88rem; margin-bottom:6px;">4-Digit Secret PIN (so only his save loads)</label>
+    <input id="profilePinInput" type="text" inputmode="numeric" maxlength="4" placeholder="e.g. 1234" style="width:100%; margin-bottom:12px;" />
+    <div class="row" style="margin-bottom:12px;">
+      <button class="btn good" id="btnLinkProfile" type="button" style="flex:1;">Link &amp; Load Save</button>
+      <button class="btn secondary" id="btnSyncNow" type="button">Sync Now</button>
     </div>
-    <h3>Restore from Code</h3>
-    <textarea id="importCodeBox" rows="3" placeholder="Paste QP1:... code here" style="width:100%; font-family:monospace; font-size:0.8rem;"></textarea>
-    <div class="row" style="margin-top:10px; justify-content:space-between;">
-      <button class="btn good" id="btnImportSave" type="button">Import Save</button>
+    <p class="muted" id="cloudSyncStatus" style="margin:0 0 10px;">Status: Saved locally</p>
+    <div class="row" style="justify-content:flex-end;">
       <button class="btn secondary" id="btnCloseSaveModal" type="button">Close</button>
     </div>
   </div>
 </div>
-
-
 
 <div class="toast" id="toast"></div>
 
@@ -366,11 +366,92 @@ window.QUEST_FIREBASE_CONFIG = {
     if (raw) saveData = Object.assign({}, DEFAULT_SAVE, JSON.parse(raw));
   } catch (e) {}
 
+  let cloudSyncTimer = null;
+
+  function getProfileKey() {
+    const name = (saveData.profileName || saveData.nickname || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const pin = (saveData.profilePin || '').trim().replace(/[^0-9]/g, '');
+    if (!name || pin.length < 4) return null;
+    return `${name}_${pin}`;
+  }
+
+  function setCloudStatus(text) {
+    const el = document.getElementById('cloudSyncStatus');
+    if (el) el.textContent = 'Status: ' + text;
+  }
+
+  async function pushCloudSave(showMsg) {
+    const key = getProfileKey();
+    if (!key) return;
+    try {
+      const db = await ensureFirebase();
+      await db.ref('profiles/' + key).set({
+        name: saveData.profileName || saveData.nickname || 'Player',
+        coins: saveData.coins || 0,
+        stars: saveData.stars || 0,
+        totalQuestions: saveData.totalQuestions || 0,
+        highScores: saveData.highScores || {},
+        unlockedLevels: saveData.unlockedLevels || {},
+        updatedAt: Date.now()
+      });
+      setCloudStatus('Synced to cloud ✅');
+      if (showMsg) showToast('Cloud save synced!');
+    } catch (e) {
+      setCloudStatus('Offline (saved on device)');
+    }
+  }
+
+  async function pullCloudSave(showMsg) {
+    const key = getProfileKey();
+    if (!key) return false;
+    try {
+      const db = await ensureFirebase();
+      const snap = await db.ref('profiles/' + key).once('value');
+      if (!snap.exists()) {
+        await pushCloudSave(false);
+        return true;
+      }
+      const remote = snap.val() || {};
+      // Merge using highest progress so neither device loses unlocks/coins
+      const mergedScores = Object.assign({}, saveData.highScores || {});
+      if (remote.highScores) {
+        Object.keys(remote.highScores).forEach(k => {
+          mergedScores[k] = Math.max(mergedScores[k] || 0, remote.highScores[k] || 0);
+        });
+      }
+      const mergedLevels = Object.assign({}, saveData.unlockedLevels || {});
+      if (remote.unlockedLevels) {
+        Object.keys(remote.unlockedLevels).forEach(k => {
+          mergedLevels[k] = Math.max(mergedLevels[k] || 1, remote.unlockedLevels[k] || 1);
+        });
+      }
+      saveData.coins = Math.max(saveData.coins || 0, remote.coins || 0);
+      saveData.stars = Math.max(saveData.stars || 0, remote.stars || 0);
+      saveData.totalQuestions = Math.max(saveData.totalQuestions || 0, remote.totalQuestions || 0);
+      saveData.highScores = mergedScores;
+      saveData.unlockedLevels = mergedLevels;
+      saveData.nickname = remote.name || saveData.profileName || saveData.nickname;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (e) {}
+      updateHeader();
+      if (saveData.nickname) document.getElementById('onlineName').value = saveData.nickname;
+      setCloudStatus('Loaded & synced ✅');
+      if (showMsg) showToast('Profile loaded!');
+      return true;
+    } catch (e) {
+      setCloudStatus('Offline (using device save)');
+      return false;
+    }
+  }
+
   function persistSave() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (e) {}
     updateHeader();
     if (saveData.nickname) {
       document.getElementById('onlineName').value = saveData.nickname;
+    }
+    if (getProfileKey()) {
+      clearTimeout(cloudSyncTimer);
+      cloudSyncTimer = setTimeout(() => { pushCloudSave(false); }, 600);
     }
   }
 
@@ -1304,32 +1385,31 @@ window.QUEST_FIREBASE_CONFIG = {
     bindHold('tcRight', 'ArrowRight');
     bindHold('tcAction', 'action');
 
-    // Save modal
+    // Auto Cloud Profile modal
+    if (getProfileKey()) {
+      pullCloudSave(false);
+    }
     document.getElementById('btnSaveModal').onclick = () => {
-      try {
-        const code = 'QP1:' + btoa(unescape(encodeURIComponent(JSON.stringify(saveData))));
-        document.getElementById('exportCodeBox').value = code;
-      } catch (e) {}
+      document.getElementById('profileNameInput').value = saveData.profileName || saveData.nickname || '';
+      document.getElementById('profilePinInput').value = saveData.profilePin || '';
+      setCloudStatus(getProfileKey() ? 'Linked & ready' : 'Saved on this device (enter Name + 4-digit PIN to cloud-sync)');
       document.getElementById('saveModal').classList.add('active');
     };
     document.getElementById('btnCloseSaveModal').onclick = () => document.getElementById('saveModal').classList.remove('active');
-    document.getElementById('btnCopySave').onclick = () => {
-      const box = document.getElementById('exportCodeBox');
-      box.select();
-      try { navigator.clipboard.writeText(box.value); } catch (e) { document.execCommand('copy'); }
-      showToast('Save code copied!');
+    document.getElementById('btnLinkProfile').onclick = async () => {
+      const name = (document.getElementById('profileNameInput').value || '').trim().slice(0, 14);
+      const pin = (document.getElementById('profilePinInput').value || '').trim().replace(/[^0-9]/g, '');
+      if (!name) return showToast('Enter a player name!');
+      if (pin.length !== 4) return showToast('Enter a 4-digit PIN!');
+      saveData.profileName = name;
+      saveData.profilePin = pin;
+      saveData.nickname = name;
+      persistSave();
+      setCloudStatus('Linking...');
+      await pullCloudSave(true);
+      document.getElementById('saveModal').classList.remove('active');
     };
-    document.getElementById('btnImportSave').onclick = () => {
-      const raw = (document.getElementById('importCodeBox').value || '').trim();
-      if (!raw.startsWith('QP1:')) return showToast('Invalid code (must start with QP1:)');
-      try {
-        const parsed = JSON.parse(decodeURIComponent(escape(atob(raw.slice(4)))));
-        saveData = Object.assign({}, DEFAULT_SAVE, parsed);
-        persistSave();
-        showToast('Save restored!');
-        document.getElementById('saveModal').classList.remove('active');
-      } catch (e) { showToast('Could not read save code.'); }
-    };
+    document.getElementById('btnSyncNow').onclick = () => pushCloudSave(true);
 
 
   });
