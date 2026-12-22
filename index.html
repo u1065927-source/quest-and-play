@@ -196,6 +196,15 @@
         <p class="muted" id="onlineStatus" style="margin-top:8px;">Online rooms ready!</p>
       </div>
 
+      <h3>Age Range / Difficulty</h3>
+      <div class="chip-grid" id="ageChips">
+        <button class="chip" data-age="5-6" type="button">🧸 Ages 5–6 (Starter)</button>
+        <button class="chip" data-age="6-7" type="button">🐣 Ages 6–7 (Easy)</button>
+        <button class="chip active" data-age="8-10" type="button">🚀 Ages 8–10 (Standard)</button>
+        <button class="chip" data-age="11-13" type="button">🧠 Ages 11–13 (Hard)</button>
+        <button class="chip" data-age="14+" type="button">🔥 14+ (Expert)</button>
+      </div>
+
       <h3>Question Mode</h3>
       <div class="chip-grid" id="qModeChips">
         <button class="chip active" data-qmode="mix" type="button">♾️ Infinite Mix (Trivia + Endless)</button>
@@ -416,6 +425,7 @@ window.QUEST_FIREBASE_CONFIG = {
     bossesDefeated: 0,
     achievements: {},
     friends: [],
+    ageGroup: '8-10',
     sound: true,
     highScores: {},
     unlockedLevels: {},
@@ -869,47 +879,163 @@ window.QUEST_FIREBASE_CONFIG = {
     };
   }
 
-  function makeProceduralQuestion(rng) {
+  function makeProceduralQuestion(rng, age) {
+    const aGroup = age || ageGroup || '8-10';
     const type = Math.floor(rng() * 5);
     let q, ans, f, cat = "Math Challenge", opts = [];
-    if (type === 0) {
-      const a = 12 + Math.floor(rng() * 60);
-      const b = 8 + Math.floor(rng() * 50);
-      ans = a + b; q = `What is ${a} + ${b}?`; f = `${a} + ${b} = ${ans}`;
-      opts = [ans, ans + 10, ans - 2, ans + 5];
-    } else if (type === 1) {
-      const a = 3 + Math.floor(rng() * 10);
-      const b = 3 + Math.floor(rng() * 10);
-      ans = a * b; q = `What is ${a} × ${b}?`; f = `${a} groups of ${b} equals ${ans}.`;
-      opts = [ans, ans + a, ans - b, ans + 4];
-    } else if (type === 2) {
-      const b = 10 + Math.floor(rng() * 40);
-      const ansVal = 15 + Math.floor(rng() * 50);
-      const a = b + ansVal;
-      ans = ansVal; q = `What is ${a} − ${b}?`; f = `${a} − ${b} = ${ans}.`;
-      opts = [ans, ans + 10, ans - 4, ans + 3];
-    } else if (type === 3) {
-      const start = 2 + Math.floor(rng() * 10);
-      const step = 2 + Math.floor(rng() * 7);
-      ans = start + step * 3;
-      q = `What comes next: ${start}, ${start+step}, ${start+step*2}, ___?`;
-      f = `Each number adds ${step}.`;
-      opts = [ans, ans + step, ans - 2, ans + 1];
+
+    if (aGroup === '5-6') {
+      if (type === 0) {
+        const a = 1 + Math.floor(rng() * 6), b = 1 + Math.floor(rng() * 5);
+        ans = a + b; q = `What is ${a} + ${b}?`; f = `${a} + ${b} = ${ans}!`;
+        opts = [ans, ans + 1, Math.max(0, ans - 1), ans + 2];
+      } else if (type === 1) {
+        const a = 1 + Math.floor(rng() * 4), b = 2;
+        ans = a * b; q = `Double ${a} (what is ${a} + ${a})?`; f = `${a} + ${a} = ${ans}.`;
+        opts = [ans, ans + 1, Math.max(1, ans - 1), ans + 2];
+      } else if (type === 2) {
+        const b = 1 + Math.floor(rng() * 4), ansVal = 1 + Math.floor(rng() * 6);
+        const a = b + ansVal; ans = ansVal;
+        q = `What is ${a} − ${b}?`; f = `${a} − ${b} = ${ans}.`;
+        opts = [ans, ans + 1, Math.max(0, ans - 1), ans + 2];
+      } else if (type === 3) {
+        const start = 1 + Math.floor(rng() * 4), step = 1;
+        ans = start + 3;
+        q = `Count on: ${start}, ${start+1}, ${start+2}, ___?`;
+        f = `Count up by 1 each time.`;
+        opts = [ans, ans + 1, ans - 1, ans + 2];
+      } else {
+        cat = "Space & Science";
+        const sides = [3, 4, 5, 6][Math.floor(rng() * 4)];
+        const names = {3: 'triangle', 4: 'square', 5: 'pentagon', 6: 'hexagon'};
+        ans = sides;
+        q = `How many sides does a ${names[sides]} have?`;
+        f = `A ${names[sides]} has ${sides} sides.`;
+        opts = [sides, sides + 1, Math.max(2, sides - 1), sides + 2];
+      }
+    } else if (aGroup === '6-7') {
+      if (type === 0) {
+        const a = 2 + Math.floor(rng() * 10), b = 2 + Math.floor(rng() * 9);
+        ans = a + b; q = `What is ${a} + ${b}?`; f = `${a} + ${b} = ${ans}!`;
+        opts = [ans, ans + 1, ans - 1, ans + 2];
+      } else if (type === 1) {
+        const a = 2 + Math.floor(rng() * 5), b = 2;
+        ans = a * b; q = `What is ${a} × ${b} (double ${a})?`; f = `${a} + ${a} = ${ans}.`;
+        opts = [ans, ans + 2, ans - 1, ans + 4];
+      } else if (type === 2) {
+        const b = 1 + Math.floor(rng() * 8), ansVal = 2 + Math.floor(rng() * 10);
+        const a = b + ansVal; ans = ansVal;
+        q = `What is ${a} − ${b}?`; f = `${a} − ${b} = ${ans}.`;
+        opts = [ans, ans + 2, ans - 1, ans + 3];
+      } else if (type === 3) {
+        const start = 1 + Math.floor(rng() * 6), step = 1 + Math.floor(rng() * 3);
+        ans = start + step * 3;
+        q = `What comes next: ${start}, ${start+step}, ${start+step*2}, ___?`;
+        f = `Count up by ${step} each time.`;
+        opts = [ans, ans + step, ans - 1, ans + 1];
+      } else {
+        cat = "Space & Science";
+        const days = 1 + Math.floor(rng() * 3);
+        ans = days * 7;
+        q = `How many days are in ${days} week${days>1?'s':''}?`;
+        f = `1 week has 7 days, so ${days} × 7 = ${ans}.`;
+        opts = [ans, ans + 2, ans - 1, ans + 7];
+      }
+    } else if (aGroup === '11-13') {
+      if (type === 0) {
+        const a = 120 + Math.floor(rng() * 380), b = 45 + Math.floor(rng() * 250);
+        ans = a + b; q = `What is ${a} + ${b}?`; f = `${a} + ${b} = ${ans}.`;
+        opts = [ans, ans + 10, ans - 10, ans + 5];
+      } else if (type === 1) {
+        const a = 6 + Math.floor(rng() * 12), b = 6 + Math.floor(rng() * 11);
+        ans = a * b; q = `What is ${a} × ${b}?`; f = `${a} × ${b} = ${ans}.`;
+        opts = [ans, ans + a, ans - b, ans + 12];
+      } else if (type === 2) {
+        const b = 2 + Math.floor(rng() * 11), ansVal = 4 + Math.floor(rng() * 15);
+        const a = b * ansVal; ans = ansVal;
+        q = `What is ${a} ÷ ${b}?`; f = `${b} × ${ans} = ${a}.`;
+        opts = [ans, ans + 1, ans - 2, ans + 3];
+      } else if (type === 3) {
+        const start = 3 + Math.floor(rng() * 10), mult = 2;
+        ans = start * Math.pow(mult, 3);
+        q = `What comes next: ${start}, ${start*2}, ${start*4}, ___?`;
+        f = `Each number doubles (×2).`;
+        opts = [ans, ans + start, ans - 4, ans * 2];
+      } else {
+        cat = "Space & Science";
+        const pct = [10, 20, 25, 50][Math.floor(rng() * 4)];
+        const base = (2 + Math.floor(rng() * 8)) * 20;
+        ans = Math.round((pct / 100) * base);
+        q = `What is ${pct}% of ${base}?`;
+        f = `${pct}% of ${base} = ${ans}.`;
+        opts = [ans, ans + 5, ans - 4, ans + 10];
+      }
+    } else if (aGroup === '14+') {
+      if (type === 0) {
+        const a = 240 + Math.floor(rng() * 650), b = 135 + Math.floor(rng() * 420);
+        ans = a + b; q = `What is ${a} + ${b}?`; f = `${a} + ${b} = ${ans}.`;
+        opts = [ans, ans + 11, ans - 9, ans + 20];
+      } else if (type === 1) {
+        const a = 11 + Math.floor(rng() * 14), b = 11 + Math.floor(rng() * 14);
+        ans = a * b; q = `What is ${a} × ${b}?`; f = `${a} × ${b} = ${ans}.`;
+        opts = [ans, ans + a, ans - b, ans + 14];
+      } else if (type === 2) {
+        const n = 6 + Math.floor(rng() * 15);
+        ans = n * n; q = `What is ${n}² (${n} squared)?`; f = `${n} × ${n} = ${ans}.`;
+        opts = [ans, ans + n, ans - n, ans + 4];
+      } else if (type === 3) {
+        const x = 3 + Math.floor(rng() * 14), m = 2 + Math.floor(rng() * 4), c = 5 + Math.floor(rng() * 15);
+        const y = m * x + c; ans = x;
+        q = `Solve for x: ${m}x + ${c} = ${y}`;
+        f = `${m}x = ${y - c}, so x = ${ans}.`;
+        opts = [ans, ans + 1, ans - 1, ans + 2];
+      } else {
+        cat = "Space & Science";
+        const base = 100 + Math.floor(rng() * 8) * 50;
+        const pct = [15, 30, 35, 40][Math.floor(rng() * 4)];
+        ans = Math.round((pct / 100) * base);
+        q = `What is ${pct}% of ${base}?`;
+        f = `${pct}% × ${base} = ${ans}.`;
+        opts = [ans, ans + 10, ans - 5, ans + 15];
+      }
     } else {
-      cat = "Space & Science";
-      const hrs = 1 + Math.floor(rng() * 4);
-      ans = hrs * 60;
-      q = `How many minutes are in ${hrs} hour${hrs>1?'s':''}?`;
-      f = `1 hour = 60 minutes, so ${hrs} × 60 = ${ans}.`;
-      opts = [ans, ans + 30, ans - 20, ans + 60];
+      // 8-10 (Standard)
+      if (type === 0) {
+        const a = 12 + Math.floor(rng() * 60), b = 8 + Math.floor(rng() * 50);
+        ans = a + b; q = `What is ${a} + ${b}?`; f = `${a} + ${b} = ${ans}`;
+        opts = [ans, ans + 10, ans - 2, ans + 5];
+      } else if (type === 1) {
+        const a = 3 + Math.floor(rng() * 10), b = 3 + Math.floor(rng() * 10);
+        ans = a * b; q = `What is ${a} × ${b}?`; f = `${a} groups of ${b} equals ${ans}.`;
+        opts = [ans, ans + a, ans - b, ans + 4];
+      } else if (type === 2) {
+        const b = 10 + Math.floor(rng() * 40), ansVal = 15 + Math.floor(rng() * 50);
+        const a = b + ansVal; ans = ansVal;
+        q = `What is ${a} − ${b}?`; f = `${a} − ${b} = ${ans}.`;
+        opts = [ans, ans + 10, ans - 4, ans + 3];
+      } else if (type === 3) {
+        const start = 2 + Math.floor(rng() * 10), step = 2 + Math.floor(rng() * 7);
+        ans = start + step * 3;
+        q = `What comes next: ${start}, ${start+step}, ${start+step*2}, ___?`;
+        f = `Each number adds ${step}.`;
+        opts = [ans, ans + step, ans - 2, ans + 1];
+      } else {
+        cat = "Space & Science";
+        const hrs = 1 + Math.floor(rng() * 4);
+        ans = hrs * 60;
+        q = `How many minutes are in ${hrs} hour${hrs>1?'s':''}?`;
+        f = `1 hour = 60 minutes, so ${hrs} × 60 = ${ans}.`;
+        opts = [ans, ans + 30, ans - 20, ans + 60];
+      }
     }
+
     const uniq = Array.from(new Set(opts.map(String)));
     while (uniq.length < 4) uniq.push(String(Number(ans) + uniq.length + 7));
     const shuffled = uniq.sort(() => rng() - 0.5);
     return { c: cat, q, o: shuffled, a: shuffled.indexOf(String(ans)), f };
   }
 
-  function buildSyncedQuestionSet(qMode, topic, seed) {
+  function buildSyncedQuestionSet(qMode, topic, seed, age) {
     const rng = mulberry32(seed || Math.floor(Math.random() * 1e9));
     let pool = TRIVIA_BANK.filter(t => topic === 'All' || t.c === topic);
     if (pool.length === 0) pool = TRIVIA_BANK.slice();
@@ -918,7 +1044,7 @@ window.QUEST_FIREBASE_CONFIG = {
     const out = [];
     for (let i = 0; i < 10; i++) {
       if (qMode === 'procedural' || (qMode === 'mix' && i % 2 === 1)) {
-        out.push(makeProceduralQuestion(rng));
+        out.push(makeProceduralQuestion(rng, age));
       } else {
         const item = pool[i % pool.length];
         const indexed = item.o.map((txt, idx) => ({ txt, ok: idx === item.a })).sort(() => rng() - 0.5);
@@ -946,6 +1072,7 @@ window.QUEST_FIREBASE_CONFIG = {
   let playMode = 'solo';
   let qMode = 'mix';
   let topic = 'All';
+  let ageGroup = (saveData.ageGroup || '8-10');
   let currentQuestions = [];
   let qIndex = 0;
   let quizScore = 0;
@@ -1038,7 +1165,7 @@ window.QUEST_FIREBASE_CONFIG = {
         status: 'lobby',
         matchStyle: onlineStyle,
         seed: Math.floor(Math.random() * 1e9),
-        qMode, topic,
+        qMode, topic, ageGroup,
         createdAt: Date.now()
       });
       const meRef = roomRef.child('players/' + playerId);
@@ -1128,7 +1255,7 @@ window.QUEST_FIREBASE_CONFIG = {
         }
       }
       if (data.status === 'playing' && document.getElementById('screenLobby').classList.contains('active')) {
-        currentQuestions = buildSyncedQuestionSet(data.qMode || 'mix', data.topic || 'All', data.seed);
+        currentQuestions = buildSyncedQuestionSet(data.qMode || 'mix', data.topic || 'All', data.seed, data.ageGroup || '8-10');
         startQuiz(true);
       }
     });
@@ -1145,7 +1272,7 @@ window.QUEST_FIREBASE_CONFIG = {
   // Quiz Flow
   function startQuiz(fromOnline) {
     if (!fromOnline) {
-      currentQuestions = buildSyncedQuestionSet(qMode, topic, Math.floor(Math.random() * 1e9));
+      currentQuestions = buildSyncedQuestionSet(qMode, topic, Math.floor(Math.random() * 1e9), ageGroup);
     }
     qIndex = 0; quizScore = 0; answered = false;
     activeIsBoss = !fromOnline && isNextQuestBoss();
@@ -1366,7 +1493,8 @@ window.QUEST_FIREBASE_CONFIG = {
 
     const W = 640, H = 480;
     let score = 0, timeLeft = 25, lastT = performance.now();
-    const speedMult = lvl === 3 ? 1.55 : lvl === 2 ? 1.25 : 1;
+    const ageSpeed = ageGroup === '5-6' ? 0.65 : ageGroup === '6-7' ? 0.78 : ageGroup === '11-13' ? 1.18 : ageGroup === '14+' ? 1.35 : 1;
+    const speedMult = (lvl === 3 ? 1.55 : lvl === 2 ? 1.25 : 1) * ageSpeed;
 
     // Shared simple state per game
     let px = W / 2, py = H - 50;
@@ -1564,6 +1692,18 @@ window.QUEST_FIREBASE_CONFIG = {
       c.onclick = () => {
         document.querySelectorAll('#onlineStyleChips .chip').forEach(x => x.classList.remove('active'));
         c.classList.add('active'); onlineStyle = c.dataset.style;
+      };
+    });
+
+    document.querySelectorAll('#ageChips .chip').forEach(c => {
+      if (c.dataset.age === ageGroup) c.classList.add('active');
+      else c.classList.remove('active');
+      c.onclick = () => {
+        document.querySelectorAll('#ageChips .chip').forEach(x => x.classList.remove('active'));
+        c.classList.add('active');
+        ageGroup = c.dataset.age;
+        saveData.ageGroup = ageGroup;
+        persistSave();
       };
     });
 
