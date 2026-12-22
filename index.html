@@ -491,6 +491,7 @@ window.QUEST_FIREBASE_CONFIG = {
         achievements: saveData.achievements || {},
         highScores: saveData.highScores || {},
         unlockedLevels: saveData.unlockedLevels || {},
+        adminOverrideAt: saveData.lastAppliedOverrideAt || 0,
         updatedAt: Date.now()
       };
       await db.ref('profiles/' + key).set(payload);
@@ -536,11 +537,25 @@ window.QUEST_FIREBASE_CONFIG = {
           mergedLevels[k] = Math.max(mergedLevels[k] || 1, remote.unlockedLevels[k] || 1);
         });
       }
-      saveData.coins = Math.max(saveData.coins || 0, remote.coins || 0);
-      saveData.stars = Math.max(saveData.stars || 0, remote.stars || 0);
-      saveData.totalQuestions = Math.max(saveData.totalQuestions || 0, remote.totalQuestions || 0);
-      saveData.highScores = mergedScores;
-      saveData.unlockedLevels = mergedLevels;
+      const hasAdminOverride = !!(remote.adminOverrideAt && remote.adminOverrideAt > (saveData.lastAppliedOverrideAt || 0));
+      if (hasAdminOverride) {
+        saveData.coins = Number(remote.coins || 0);
+        saveData.stars = Number(remote.stars || 0);
+        saveData.totalQuestions = Number(remote.totalQuestions || 0);
+        saveData.questsCompleted = Number(remote.questsCompleted || 0);
+        saveData.bossesDefeated = Number(remote.bossesDefeated || 0);
+        saveData.highScores = Object.assign({}, remote.highScores || {});
+        saveData.unlockedLevels = Object.assign({}, remote.unlockedLevels || {});
+        saveData.lastAppliedOverrideAt = Number(remote.adminOverrideAt);
+      } else {
+        saveData.coins = Math.max(saveData.coins || 0, Number(remote.coins || 0));
+        saveData.stars = Math.max(saveData.stars || 0, Number(remote.stars || 0));
+        saveData.totalQuestions = Math.max(saveData.totalQuestions || 0, Number(remote.totalQuestions || 0));
+        saveData.questsCompleted = Math.max(saveData.questsCompleted || 0, Number(remote.questsCompleted || 0));
+        saveData.bossesDefeated = Math.max(saveData.bossesDefeated || 0, Number(remote.bossesDefeated || 0));
+        saveData.highScores = mergedScores;
+        saveData.unlockedLevels = mergedLevels;
+      }
       saveData.nickname = remote.name || saveData.profileName || saveData.nickname;
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (e) {}
       updateHeader();
@@ -1965,8 +1980,43 @@ window.QUEST_FIREBASE_CONFIG = {
     document.getElementById('btnCloseAchModal').onclick = () => document.getElementById('achModal').classList.remove('active');
 
     // Auto Cloud Profile modal
+    let profileWatchRef = null;
+    async function startProfileOverrideWatcher() {
+      const key = getProfileKey();
+      const hasPin = !!(saveData.profileName && (saveData.profilePin || '').replace(/[^0-9]/g, '').length === 4);
+      if (!key || !hasPin) return;
+      try {
+        const db = await ensureFirebase();
+        if (profileWatchRef) profileWatchRef.off();
+        profileWatchRef = db.ref('profiles/' + key);
+        profileWatchRef.on('value', snap => {
+          const remote = snap.val();
+          if (!remote || !remote.adminOverrideAt) return;
+          if (Number(remote.adminOverrideAt) <= Number(saveData.lastAppliedOverrideAt || 0)) return;
+          saveData.coins = Number(remote.coins || 0);
+          saveData.stars = Number(remote.stars || 0);
+          saveData.totalQuestions = Number(remote.totalQuestions || 0);
+          saveData.questsCompleted = Number(remote.questsCompleted || 0);
+          saveData.bossesDefeated = Number(remote.bossesDefeated || 0);
+          if (remote.highScores) saveData.highScores = Object.assign({}, remote.highScores);
+          if (remote.unlockedLevels) saveData.unlockedLevels = Object.assign({}, remote.unlockedLevels);
+          saveData.lastAppliedOverrideAt = Number(remote.adminOverrideAt);
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (e) {}
+          updateHeader();
+          db.ref('leaderboard/' + key).update({
+            name: saveData.profileName || saveData.nickname || 'Player',
+            stars: saveData.stars || 0,
+            coins: saveData.coins || 0,
+            bosses: saveData.bossesDefeated || 0,
+            quests: saveData.questsCompleted || 0,
+            updatedAt: Date.now()
+          }).catch(() => {});
+        });
+      } catch (e) {}
+    }
+
     if (getProfileKey()) {
-      pullCloudSave(false);
+      pullCloudSave(false).then(() => startProfileOverrideWatcher());
     }
     document.getElementById('btnSaveModal').onclick = () => {
       document.getElementById('profileNameInput').value = saveData.profileName || saveData.nickname || '';
@@ -1986,6 +2036,7 @@ window.QUEST_FIREBASE_CONFIG = {
       persistSave();
       setCloudStatus('Linking...');
       await pullCloudSave(true);
+      startProfileOverrideWatcher();
       document.getElementById('saveModal').classList.remove('active');
     };
     document.getElementById('btnSyncNow').onclick = () => pushCloudSave(true);
