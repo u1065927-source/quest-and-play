@@ -154,6 +154,7 @@
     <span class="pill">🏆 <span id="statAchCount">0</span></span>
     <button class="icon-btn" id="btnLeaderboard" type="button">🥇 Board</button>
     <button class="icon-btn" id="btnFriends" type="button">👥 Friends</button>
+    <button class="icon-btn" id="btnChallenges" type="button">🎯 Quests</button>
     <button class="icon-btn" id="btnAchievements" type="button">🏅 Badges</button>
     <button class="icon-btn" id="btnSaveModal" type="button" title="Auto-saving enabled">☁️ Saved</button>
     <button class="icon-btn" id="btnSound" type="button">🔊</button>
@@ -394,6 +395,21 @@
   </div>
 </div>
 
+<!-- DAILY & WEEKLY CHALLENGES MODAL -->
+<div class="modal-backdrop" id="chalModal">
+  <div class="modal">
+    <h2>🎯 Daily &amp; Weekly Quests</h2>
+    <p class="muted">Complete quests to claim bonus coins &amp; stars! Daily quests reset at midnight; weekly quests reset every Monday.</p>
+    <h3 style="margin-top:8px;">☀️ Daily Quests</h3>
+    <div id="dailyChalList" class="player-list"></div>
+    <h3 style="margin-top:14px;">🗓️ Weekly Quests</h3>
+    <div id="weeklyChalList" class="player-list"></div>
+    <div class="row" style="justify-content:flex-end; margin-top:12px;">
+      <button class="btn secondary" id="btnCloseChalModal" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -426,6 +442,12 @@ window.QUEST_FIREBASE_CONFIG = {
     achievements: {},
     friends: [],
     ageGroup: '8-10',
+    challenges: {
+      dailyKey: '',
+      weeklyKey: '',
+      daily: { quests: 0, correct: 0, games: 0, claimed: {} },
+      weekly: { quests: 0, bosses: 0, games: 0, correct: 0, claimed: {} }
+    },
     sound: true,
     highScores: {},
     unlockedLevels: {},
@@ -697,6 +719,119 @@ window.QUEST_FIREBASE_CONFIG = {
         renderFriendsModal();
       };
     });
+  }
+
+  function getTodayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function getWeekKey() {
+    const d = new Date();
+    const day = (d.getDay() + 6) % 7; // Monday = 0
+    const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day);
+    return `${monday.getFullYear()}-W${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  }
+
+  function ensureChallenges() {
+    if (!saveData.challenges) {
+      saveData.challenges = {
+        dailyKey: '',
+        weeklyKey: '',
+        daily: { quests: 0, correct: 0, games: 0, claimed: {} },
+        weekly: { quests: 0, bosses: 0, games: 0, correct: 0, claimed: {} }
+      };
+    }
+    const tk = getTodayKey();
+    if (saveData.challenges.dailyKey !== tk) {
+      saveData.challenges.dailyKey = tk;
+      saveData.challenges.daily = { quests: 0, correct: 0, games: 0, claimed: {} };
+    }
+    const wk = getWeekKey();
+    if (saveData.challenges.weeklyKey !== wk) {
+      saveData.challenges.weeklyKey = wk;
+      saveData.challenges.weekly = { quests: 0, bosses: 0, games: 0, correct: 0, claimed: {} };
+    }
+    if (!saveData.challenges.daily.claimed) saveData.challenges.daily.claimed = {};
+    if (!saveData.challenges.weekly.claimed) saveData.challenges.weekly.claimed = {};
+  }
+
+  const DAILY_DEFS = [
+    { id: 'd_q1', icon: '⚡', name: 'Warm-Up Quest', desc: 'Complete 1 quest today', field: 'quests', target: 1, coins: 30, stars: 1 },
+    { id: 'd_c10', icon: '🧠', name: 'Sharp Mind', desc: 'Answer 10 questions correctly today', field: 'correct', target: 10, coins: 40, stars: 1 },
+    { id: 'd_g2', icon: '🕹️', name: 'Arcade Player', desc: 'Play 2 arcade games today', field: 'games', target: 2, coins: 35, stars: 1 }
+  ];
+
+  const WEEKLY_DEFS = [
+    { id: 'w_q5', icon: '🔥', name: 'Weekly Adventurer', desc: 'Complete 5 quests this week', field: 'quests', target: 5, coins: 120, stars: 3 },
+    { id: 'w_b1', icon: '👾', name: 'Boss Buster', desc: 'Defeat 1 Boss Level this week', field: 'bosses', target: 1, coins: 150, stars: 4 },
+    { id: 'w_g8', icon: '🏆', name: 'Arcade Champion', desc: 'Play 8 arcade games this week', field: 'games', target: 8, coins: 100, stars: 2 },
+    { id: 'w_c40', icon: '🌟', name: 'Quiz Legend', desc: 'Answer 40 questions correctly this week', field: 'correct', target: 40, coins: 180, stars: 4 }
+  ];
+
+  function recordChallengeEvent(type, amount) {
+    ensureChallenges();
+    const amt = amount || 1;
+    if (type === 'correct') {
+      saveData.challenges.daily.correct = (saveData.challenges.daily.correct || 0) + amt;
+      saveData.challenges.weekly.correct = (saveData.challenges.weekly.correct || 0) + amt;
+    } else if (type === 'quest') {
+      saveData.challenges.daily.quests = (saveData.challenges.daily.quests || 0) + amt;
+      saveData.challenges.weekly.quests = (saveData.challenges.weekly.quests || 0) + amt;
+    } else if (type === 'game') {
+      saveData.challenges.daily.games = (saveData.challenges.daily.games || 0) + amt;
+      saveData.challenges.weekly.games = (saveData.challenges.weekly.games || 0) + amt;
+    } else if (type === 'boss') {
+      saveData.challenges.weekly.bosses = (saveData.challenges.weekly.bosses || 0) + amt;
+    }
+  }
+
+  function claimChallenge(period, id) {
+    ensureChallenges();
+    const defs = period === 'daily' ? DAILY_DEFS : WEEKLY_DEFS;
+    const def = defs.find(x => x.id === id);
+    if (!def) return;
+    const bucket = saveData.challenges[period];
+    if (bucket.claimed[id] || (bucket[def.field] || 0) < def.target) return;
+    bucket.claimed[id] = true;
+    saveData.coins = (saveData.coins || 0) + def.coins;
+    saveData.stars = (saveData.stars || 0) + def.stars;
+    persistSave();
+    checkAchievements();
+    burstConfetti();
+    showToast(`🎉 Claimed +${def.coins}🪙 & +${def.stars}⭐!`);
+    renderChallengesModal();
+  }
+
+  function renderChallengesModal() {
+    ensureChallenges();
+    const renderList = (elId, defs, period) => {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      const bucket = saveData.challenges[period];
+      el.innerHTML = defs.map(def => {
+        const cur = Math.min(def.target, bucket[def.field] || 0);
+        const done = cur >= def.target;
+        const claimed = !!bucket.claimed[def.id];
+        const pct = Math.round((cur / def.target) * 100);
+        return `<div class="player-item" style="flex-direction:column; align-items:stretch; gap:6px; border:${claimed ? '1px solid #22c55e' : done ? '1px solid #facc15' : 'none'};">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div><strong>${def.icon} ${def.name}</strong><div class="muted" style="font-size:0.78rem; margin:2px 0 0;">${def.desc}</div></div>
+            ${claimed
+              ? '<span class="pill" style="color:#22c55e;">✅ Claimed</span>'
+              : done
+                ? `<button class="btn gold" data-claim-period="${period}" data-claim-id="${def.id}" type="button" style="padding:6px 12px; font-size:0.8rem;">Claim +${def.coins}🪙</button>`
+                : `<span class="pill" style="font-size:0.78rem;">${cur}/${def.target}</span>`}
+          </div>
+          <div class="progress-wrap" style="margin:0; height:6px;"><div class="progress-bar" style="width:${pct}%;"></div></div>
+        </div>`;
+      }).join('');
+      el.querySelectorAll('button[data-claim-id]').forEach(btn => {
+        btn.onclick = () => claimChallenge(btn.dataset.claimPeriod, btn.dataset.claimId);
+      });
+    };
+    renderList('dailyChalList', DAILY_DEFS, 'daily');
+    renderList('weeklyChalList', WEEKLY_DEFS, 'weekly');
   }
 
   function updateHeader() {
@@ -1328,6 +1463,7 @@ window.QUEST_FIREBASE_CONFIG = {
       quizScore++;
       if (playMode === 'local2p') pScores[p2Turn]++;
       saveData.coins = (saveData.coins || 0) + 10;
+      recordChallengeEvent('correct', 1);
       beep(660, 0.14, 'triangle');
     } else {
       beep(200, 0.18, 'sawtooth');
@@ -1358,6 +1494,7 @@ window.QUEST_FIREBASE_CONFIG = {
       if (quizScore === 10) bonus = 25;
       else if (quizScore >= 7) bonus = 10;
       saveData.questsCompleted = (saveData.questsCompleted || 0) + 1;
+      recordChallengeEvent('quest', 1);
       let bossMsg = '';
       if (quizScore === 10) {
         if (!saveData.achievements) saveData.achievements = {};
@@ -1366,6 +1503,7 @@ window.QUEST_FIREBASE_CONFIG = {
       if (activeIsBoss) {
         if (quizScore >= 6) {
           saveData.bossesDefeated = (saveData.bossesDefeated || 0) + 1;
+          recordChallengeEvent('boss', 1);
           bonus = (bonus + 40) * 2;
           bossMsg = ' 👾 BOSS DEFEATED! (2x Bonus!)';
         } else {
@@ -1473,6 +1611,7 @@ window.QUEST_FIREBASE_CONFIG = {
     saveData.coins = (saveData.coins || 0) + reward;
     if (!saveData.highScores) saveData.highScores = {};
     if (score > (saveData.highScores[gid] || 0)) saveData.highScores[gid] = score;
+    recordChallengeEvent('game', 1);
     persistSave();
     checkAchievements();
     if (roomRef) { try { roomRef.child('players/' + playerId).update({ arcade: score }); } catch (e) {} }
@@ -1811,6 +1950,13 @@ window.QUEST_FIREBASE_CONFIG = {
     };
     document.getElementById('btnRefreshLb').onclick = renderGlobalLeaderboard;
     document.getElementById('btnCloseLbModal').onclick = () => document.getElementById('lbModal').classList.remove('active');
+
+    ensureChallenges();
+    document.getElementById('btnChallenges').onclick = () => {
+      renderChallengesModal();
+      document.getElementById('chalModal').classList.add('active');
+    };
+    document.getElementById('btnCloseChalModal').onclick = () => document.getElementById('chalModal').classList.remove('active');
 
     document.getElementById('btnAchievements').onclick = () => {
       renderAchievementsModal();
