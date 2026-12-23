@@ -309,7 +309,7 @@
     <div class="card">
       <div class="row" style="justify-content:space-between; margin-bottom:10px;">
         <div>
-          <h2>🕹️ Arcade Reward Shop</h2>
+          <h2 id="arcadeHeading">🕹️ Arcade Reward Shop</h2>
           <p class="muted" style="margin:0;">Lv 1 Free • Lv 2 PRO (150🪙, 1.5x coins) • Lv 3 TURBO (350🪙, 2x coins)</p>
         </div>
         <button class="btn secondary" id="btnBackHome" type="button">🏠 Home</button>
@@ -324,9 +324,16 @@
       <div class="row" style="justify-content:space-between; margin-bottom:10px;">
         <h3 id="activeGameTitle" style="margin:0;">Game</h3>
         <div class="row">
+          <span class="pill" id="activeGameModePill" style="display:none;">🤝 Co-op</span>
           <span class="pill">Lv <span id="activeGameLvl">1</span></span>
           <span class="pill gold">Score: <span id="activeGameScore">0</span></span>
           <span class="pill" id="activeGameTimePill">Time: <span id="activeGameTime">30</span>s</span>
+        </div>
+      </div>
+      <div id="liveArcadeBanner" style="display:none; background:#0f172a; border:1px solid rgba(56,189,248,0.35); border-radius:10px; padding:8px 12px; margin-bottom:10px;">
+        <div class="row" style="justify-content:space-between; font-size:0.85rem; font-weight:700;">
+          <span id="liveArcadeLabel">🤝 Team Arcade Score: 0</span>
+          <span id="liveArcadePlayers">Waiting...</span>
         </div>
       </div>
       <canvas id="gameCanvas" width="640" height="480"></canvas>
@@ -1574,6 +1581,29 @@ ${url}`);
         document.getElementById('coopTeammatesStatus').textContent = `${players.length} players • ${doneCount}/${players.length} finished`;
       }
 
+      // Update live PvP / Co-op Arcade banner if a game is currently running
+      const liveBanner = document.getElementById('liveArcadeBanner');
+      if (liveBanner && roomRef && activeGame) {
+        liveBanner.style.display = 'block';
+        const modePill = document.getElementById('activeGameModePill');
+        if (modePill) {
+          modePill.style.display = 'inline-flex';
+          modePill.textContent = isCoop ? '🤝 Team Co-op' : '⚔️ PvP Versus';
+        }
+        const liveLabel = document.getElementById('liveArcadeLabel');
+        const livePlayers = document.getElementById('liveArcadePlayers');
+        if (isCoop) {
+          const arcadeGoal = Math.max(40, players.length * 35);
+          liveLabel.innerHTML = `🤝 Team Total: <span style="color:#facc15;">${teamArcade}</span> / ${arcadeGoal} ${teamArcade >= arcadeGoal ? '🏆' : ''}`;
+          livePlayers.textContent = players.map(p => `${p.name}: ${p.arcade || 0}`).join(' • ');
+        } else {
+          const sortedArc = players.slice().sort((a, b) => (b.arcade || 0) - (a.arcade || 0));
+          const leader = sortedArc[0];
+          liveLabel.innerHTML = `⚔️ Leader: <span style="color:#facc15;">${leader ? leader.name : '-'} (${leader ? (leader.arcade || 0) : 0})</span>`;
+          livePlayers.textContent = sortedArc.map((p, i) => `#${i + 1} ${p.name}: ${p.arcade || 0}`).join(' • ');
+        }
+      }
+
       const lb = document.getElementById('onlineLeaderboard');
       if (lb) {
         if (isCoop) {
@@ -1750,6 +1780,16 @@ ${url}`);
   let selectedLvl = {};
   function getUnlocked(gid) { return (saveData.unlockedLevels && saveData.unlockedLevels[gid]) || 1; }
   function renderArcadeShop() {
+    const ah = document.getElementById('arcadeHeading');
+    if (ah) {
+      if (roomRef && activeRoomStyle === 'coop') {
+        ah.textContent = '🤝 Co-op Arcade! (Combined Team Score)';
+      } else if (roomRef && activeRoomStyle === 'versus') {
+        ah.textContent = '⚔️ PvP Arcade! (Highest Score Wins)';
+      } else {
+        ah.textContent = '🕹️ Arcade Reward Shop';
+      }
+    }
     const grid = document.getElementById('gamesGrid');
     grid.innerHTML = '';
     GAMES.forEach(g => {
@@ -1814,6 +1854,15 @@ ${url}`);
     gameLoopId = null; activeGame = null;
   }
 
+  let lastArcadeSync = 0;
+  function syncLiveArcadeScore(score, force) {
+    if (!roomRef) return;
+    const now = Date.now();
+    if (!force && now - lastArcadeSync < 800) return;
+    lastArcadeSync = now;
+    try { roomRef.child('players/' + playerId).update({ arcade: score }); } catch (e) {}
+  }
+
   function finishGame(gid, score, lvl) {
     stopGame();
     const mult = lvl === 3 ? 2 : lvl === 2 ? 1.5 : 1;
@@ -1824,8 +1873,13 @@ ${url}`);
     recordChallengeEvent('game', 1);
     persistSave();
     checkAchievements();
-    if (roomRef) { try { roomRef.child('players/' + playerId).update({ arcade: score }); } catch (e) {} }
-    showToast(`Game Over! Score ${score} • +${reward}🪙`);
+    syncLiveArcadeScore(score, true);
+    if (roomRef) {
+      const modeLabel = activeRoomStyle === 'coop' ? '🤝 Co-op' : '⚔️ PvP';
+      showToast(`${modeLabel} Over! Your Score: ${score} • +${reward}🪙`);
+    } else {
+      showToast(`Game Over! Score ${score} • +${reward}🪙`);
+    }
     document.getElementById('btnReplayGame').style.display = 'inline-flex';
   }
 
@@ -1838,6 +1892,19 @@ ${url}`);
     document.getElementById('activeGameScore').textContent = '0';
     document.getElementById('activeGameTime').textContent = '25';
     document.getElementById('btnReplayGame').style.display = 'none';
+    const liveBanner = document.getElementById('liveArcadeBanner');
+    const modePill = document.getElementById('activeGameModePill');
+    if (roomRef) {
+      if (liveBanner) liveBanner.style.display = 'block';
+      if (modePill) {
+        modePill.style.display = 'inline-flex';
+        modePill.textContent = activeRoomStyle === 'coop' ? '🤝 Team Co-op' : '⚔️ PvP Versus';
+      }
+      syncLiveArcadeScore(0, true);
+    } else {
+      if (liveBanner) liveBanner.style.display = 'none';
+      if (modePill) modePill.style.display = 'none';
+    }
     showScreen('screenGame');
 
     const W = 640, H = 480;
@@ -1868,7 +1935,7 @@ ${url}`);
               if (first.ic === c.ic) {
                 first.done = c.done = true; score += 10; first = null; lock = false;
                 beep(780, 0.12, 'triangle');
-                document.getElementById('activeGameScore').textContent = score;
+                document.getElementById('activeGameScore').textContent = score; syncLiveArcadeScore(score, false);
                 if (deck.every(x => x.done)) finishGame(gid, score + Math.round(timeLeft), lvl);
               } else {
                 setTimeout(() => { first.open = c.open = false; first = null; lock = false; }, 500);
@@ -1908,7 +1975,7 @@ ${url}`);
           const it = items[i];
           if (Math.hypot(mx - it.x, my - it.y) < it.r + 12) {
             items.splice(i, 1); score += 5; beep(620, 0.08, 'triangle');
-            document.getElementById('activeGameScore').textContent = score;
+            document.getElementById('activeGameScore').textContent = score; syncLiveArcadeScore(score, false);
             break;
           }
         }
@@ -1922,7 +1989,7 @@ ${url}`);
         if (Math.abs(mx - goalieX) > 42 && mx > 120 && mx < W-120) {
           score += 10; beep(760, 0.12, 'triangle');
         } else beep(200, 0.15, 'sawtooth');
-        document.getElementById('activeGameScore').textContent = score;
+        document.getElementById('activeGameScore').textContent = score; syncLiveArcadeScore(score, false);
       }
     };
 
@@ -1953,12 +2020,12 @@ ${url}`);
           if (gid==='gems' && Math.abs(it.x-px)<36 && Math.abs(it.y-py)<26) {
             score = Math.max(0, score + (it.bad ? -5 : 5));
             beep(it.bad?200:700, 0.08, 'triangle'); items.splice(i,1);
-            document.getElementById('activeGameScore').textContent = score;
+            document.getElementById('activeGameScore').textContent = score; syncLiveArcadeScore(score, false);
           } else if (gid==='space') {
             for (let j = bullets.length-1; j >= 0; j--) {
               if (Math.hypot(bullets[j].x-it.x, bullets[j].y-it.y) < 26) {
                 items.splice(i,1); bullets.splice(j,1); score += 5; beep(520,0.08,'square');
-                document.getElementById('activeGameScore').textContent = score; break;
+                document.getElementById('activeGameScore').textContent = score; syncLiveArcadeScore(score, false); break;
               }
             }
           }
@@ -1988,7 +2055,7 @@ ${url}`);
           const it = items[i]; it.x -= 240 * speedMult * dt;
           ctx.fillText(gid==='dino'?'🌵':'🚧', it.x, it.y);
           if (Math.abs(it.x-110)<28 && Math.abs(it.y-py)<28) { items.splice(i,1); score = Math.max(0, score-2); beep(200,0.1,'sawtooth'); }
-          else if (it.x < -20) { items.splice(i,1); score += 5; document.getElementById('activeGameScore').textContent = score; }
+          else if (it.x < -20) { items.splice(i,1); score += 5; document.getElementById('activeGameScore').textContent = score; syncLiveArcadeScore(score, false); }
         }
       } else if (gid === 'penalty') {
         ctx.strokeStyle='#fff'; ctx.lineWidth=4; ctx.strokeRect(120, 80, W-240, 180);
@@ -2008,7 +2075,7 @@ ${url}`);
           ctx.fillText(gid==='snake'?'🍎':'🧱', it.x, it.y);
           if (Math.hypot(it.x-px, it.y-py) < 36) {
             items.splice(i,1); score += 5; beep(660,0.08,'triangle');
-            document.getElementById('activeGameScore').textContent = score;
+            document.getElementById('activeGameScore').textContent = score; syncLiveArcadeScore(score, false);
           }
         }
         if (keys.ArrowUp) py = Math.max(25, py - 300*dt);
