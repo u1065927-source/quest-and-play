@@ -155,6 +155,7 @@
     <button class="icon-btn" id="btnLeaderboard" type="button">🥇 Board</button>
     <button class="icon-btn" id="btnFriends" type="button">👥 Friends</button>
     <button class="icon-btn" id="btnChallenges" type="button">🎯 Quests</button>
+    <button class="icon-btn" id="btnPowerups" type="button">⚡ Power-Ups</button>
     <button class="icon-btn" id="btnAchievements" type="button">🏅 Badges</button>
     <button class="icon-btn" id="btnSaveModal" type="button" title="Auto-saving enabled">☁️ Saved</button>
     <button class="icon-btn" id="btnSound" type="button">🔊</button>
@@ -276,6 +277,11 @@
       </div>
       <div class="muted" id="quizCategory">Topic</div>
       <h2 id="quizQuestion">Loading...</h2>
+      <div id="quizPowerupsBar" class="row" style="margin:10px 0 6px; gap:8px;">
+        <button class="icon-btn" id="usePu5050" type="button">✂️ 50/50 (<span id="cntPu5050">0</span>)</button>
+        <button class="icon-btn" id="usePu2x" type="button">💰 2x Coins (<span id="cntPu2x">0</span>)</button>
+        <button class="icon-btn" id="usePuSkip" type="button">⏭️ Skip (<span id="cntPuSkip">0</span>)</button>
+      </div>
       <div class="options" id="quizOptions"></div>
       <div class="feedback" id="quizFeedback" style="display:none;"></div>
       <div class="row" style="margin-top:14px; justify-content:space-between;">
@@ -410,6 +416,18 @@
   </div>
 </div>
 
+<!-- POWER-UPS SHOP MODAL -->
+<div class="modal-backdrop" id="puModal">
+  <div class="modal">
+    <h2>⚡ Power-Ups Shop</h2>
+    <p class="muted">Spend coins to stock up on power-ups, or earn free ones when you defeat Boss Levels and claim Weekly Quests!</p>
+    <div id="puShopList" class="player-list"></div>
+    <div class="row" style="justify-content:flex-end; margin-top:12px;">
+      <button class="btn secondary" id="btnClosePuModal" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -440,6 +458,7 @@ window.QUEST_FIREBASE_CONFIG = {
     questsCompleted: 0,
     bossesDefeated: 0,
     achievements: {},
+    powerups: { fiftyFifty: 1, doubleCoins: 1, skipQ: 1 },
     friends: [],
     ageGroup: '8-10',
     challenges: {
@@ -489,6 +508,7 @@ window.QUEST_FIREBASE_CONFIG = {
         questsCompleted: saveData.questsCompleted || 0,
         bossesDefeated: saveData.bossesDefeated || 0,
         achievements: saveData.achievements || {},
+        powerups: saveData.powerups || { fiftyFifty: 0, doubleCoins: 0, skipQ: 0 },
         highScores: saveData.highScores || {},
         unlockedLevels: saveData.unlockedLevels || {},
         adminOverrideAt: saveData.lastAppliedOverrideAt || 0,
@@ -847,6 +867,72 @@ window.QUEST_FIREBASE_CONFIG = {
     };
     renderList('dailyChalList', DAILY_DEFS, 'daily');
     renderList('weeklyChalList', WEEKLY_DEFS, 'weekly');
+  }
+
+  const POWERUP_DEFS = [
+    { id: 'fiftyFifty', icon: '✂️', name: '50/50', desc: 'Removes 2 wrong answers on a trivia question', cost: 40 },
+    { id: 'doubleCoins', icon: '💰', name: '2x Coins', desc: 'Doubles the coins earned on your next correct answer', cost: 60 },
+    { id: 'skipQ', icon: '⏭️', name: 'Free Skip', desc: 'Skip a tricky question and still count it as correct!', cost: 75 }
+  ];
+
+  let activeDoubleCoins = false;
+
+  function ensurePowerups() {
+    if (!saveData.powerups) saveData.powerups = { fiftyFifty: 1, doubleCoins: 1, skipQ: 1 };
+    POWERUP_DEFS.forEach(p => {
+      if (typeof saveData.powerups[p.id] !== 'number') saveData.powerups[p.id] = 0;
+    });
+  }
+
+  function updateQuizPowerupButtons() {
+    ensurePowerups();
+    const c50 = document.getElementById('cntPu5050');
+    const c2x = document.getElementById('cntPu2x');
+    const csk = document.getElementById('cntPuSkip');
+    if (c50) c50.textContent = saveData.powerups.fiftyFifty || 0;
+    if (c2x) c2x.textContent = saveData.powerups.doubleCoins || 0;
+    if (csk) csk.textContent = saveData.powerups.skipQ || 0;
+
+    const b50 = document.getElementById('usePu5050');
+    const b2x = document.getElementById('usePu2x');
+    const bsk = document.getElementById('usePuSkip');
+    if (b50) b50.disabled = answered || (saveData.powerups.fiftyFifty || 0) <= 0;
+    if (b2x) {
+      b2x.disabled = answered || activeDoubleCoins || (saveData.powerups.doubleCoins || 0) <= 0;
+      b2x.style.borderColor = activeDoubleCoins ? '#facc15' : '';
+    }
+    if (bsk) bsk.disabled = answered || (saveData.powerups.skipQ || 0) <= 0;
+  }
+
+  function renderPowerupsModal() {
+    ensurePowerups();
+    const el = document.getElementById('puShopList');
+    if (!el) return;
+    el.innerHTML = POWERUP_DEFS.map(p => {
+      const owned = saveData.powerups[p.id] || 0;
+      return `<div class="player-item">
+        <div>
+          <div>${p.icon} <strong>${p.name}</strong> <span class="pill" style="font-size:0.74rem; margin-left:4px;">Owned: ${owned}</span></div>
+          <div class="muted" style="font-size:0.78rem; margin:2px 0 0;">${p.desc}</div>
+        </div>
+        <button class="btn gold" data-buypu="${p.id}" type="button" style="padding:7px 12px; font-size:0.82rem;">Buy ${p.cost}🪙</button>
+      </div>`;
+    }).join('');
+    el.querySelectorAll('button[data-buypu]').forEach(btn => {
+      btn.onclick = () => {
+        const id = btn.dataset.buypu;
+        const def = POWERUP_DEFS.find(x => x.id === id);
+        if (!def) return;
+        if ((saveData.coins || 0) < def.cost) return showToast(`Need ${def.cost}🪙 coins!`);
+        saveData.coins -= def.cost;
+        saveData.powerups[id] = (saveData.powerups[id] || 0) + 1;
+        persistSave();
+        beep(720, 0.1, 'triangle');
+        showToast(`Bought ${def.icon} ${def.name}!`);
+        renderPowerupsModal();
+        updateQuizPowerupButtons();
+      };
+    });
   }
 
   function updateHeader() {
@@ -1452,6 +1538,8 @@ window.QUEST_FIREBASE_CONFIG = {
     }
 
     const optsEl = document.getElementById('quizOptions');
+    activeDoubleCoins = false;
+    updateQuizPowerupButtons();
     optsEl.innerHTML = '';
     q.o.forEach((txt, idx) => {
       const b = document.createElement('button');
@@ -1477,7 +1565,8 @@ window.QUEST_FIREBASE_CONFIG = {
     if (ok) {
       quizScore++;
       if (playMode === 'local2p') pScores[p2Turn]++;
-      saveData.coins = (saveData.coins || 0) + 10;
+      const coinGain = activeDoubleCoins ? 20 : 10;
+      saveData.coins = (saveData.coins || 0) + coinGain;
       recordChallengeEvent('correct', 1);
       beep(660, 0.14, 'triangle');
     } else {
@@ -1492,7 +1581,9 @@ window.QUEST_FIREBASE_CONFIG = {
 
     const fb = document.getElementById('quizFeedback');
     fb.style.display = 'block';
-    fb.innerHTML = `<strong>${ok ? '✅ Awesome! +10🪙' : '❌ Not quite!'}</strong><br>${q.f || ''}`;
+    fb.innerHTML = `<strong>${ok ? `✅ Awesome! +${activeDoubleCoins ? 20 : 10}🪙` : '❌ Not quite!'}</strong><br>${q.f || ''}`;
+    activeDoubleCoins = false;
+    updateQuizPowerupButtons();
     document.getElementById('quizScore').textContent = quizScore;
     document.getElementById('btnNextQ').style.display = 'inline-flex';
     document.getElementById('btnNextQ').textContent = qIndex === 9 ? 'Finish & Play Arcade! 🕹️' : 'Next Question ➡️';
@@ -1520,7 +1611,10 @@ window.QUEST_FIREBASE_CONFIG = {
           saveData.bossesDefeated = (saveData.bossesDefeated || 0) + 1;
           recordChallengeEvent('boss', 1);
           bonus = (bonus + 40) * 2;
-          bossMsg = ' 👾 BOSS DEFEATED! (2x Bonus!)';
+          ensurePowerups();
+          const randPu = POWERUP_DEFS[Math.floor(Math.random() * POWERUP_DEFS.length)];
+          saveData.powerups[randPu.id] = (saveData.powerups[randPu.id] || 0) + 1;
+          bossMsg = ` 👾 BOSS DEFEATED! (2x Bonus + Free ${randPu.icon} ${randPu.name}!)`;
         } else {
           bossMsg = ' 👾 Boss escaped (need 6/10 to win)—try again!';
         }
@@ -1972,6 +2066,46 @@ window.QUEST_FIREBASE_CONFIG = {
       document.getElementById('chalModal').classList.add('active');
     };
     document.getElementById('btnCloseChalModal').onclick = () => document.getElementById('chalModal').classList.remove('active');
+
+    ensurePowerups();
+    document.getElementById('btnPowerups').onclick = () => {
+      renderPowerupsModal();
+      document.getElementById('puModal').classList.add('active');
+    };
+    document.getElementById('btnClosePuModal').onclick = () => document.getElementById('puModal').classList.remove('active');
+
+    document.getElementById('usePu5050').onclick = () => {
+      if (answered || (saveData.powerups.fiftyFifty || 0) <= 0) return;
+      const q = currentQuestions[qIndex];
+      const btns = Array.from(document.querySelectorAll('#quizOptions .opt-btn'));
+      const wrongBtns = btns.filter((b, i) => i !== q.a && !b.disabled);
+      if (wrongBtns.length < 2) return;
+      wrongBtns.sort(() => Math.random() - 0.5).slice(0, 2).forEach(b => {
+        b.disabled = true; b.style.opacity = '0.3';
+      });
+      saveData.powerups.fiftyFifty--;
+      persistSave();
+      updateQuizPowerupButtons();
+      showToast('✂️ 2 wrong answers removed!');
+    };
+
+    document.getElementById('usePu2x').onclick = () => {
+      if (answered || activeDoubleCoins || (saveData.powerups.doubleCoins || 0) <= 0) return;
+      activeDoubleCoins = true;
+      saveData.powerups.doubleCoins--;
+      persistSave();
+      updateQuizPowerupButtons();
+      showToast('💰 2x Coins active for this question!');
+    };
+
+    document.getElementById('usePuSkip').onclick = () => {
+      if (answered || (saveData.powerups.skipQ || 0) <= 0) return;
+      const q = currentQuestions[qIndex];
+      saveData.powerups.skipQ--;
+      persistSave();
+      showToast('⏭️ Question skipped for full credit!');
+      selectAnswer(q.a);
+    };
 
     document.getElementById('btnAchievements').onclick = () => {
       renderAchievementsModal();
