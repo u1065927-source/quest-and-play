@@ -251,6 +251,10 @@
         <button class="btn good" id="btnShareInvite" type="button" style="padding:8px 14px; font-size:0.86rem;">📨 Share Invite Link</button>
         <button class="btn secondary" id="btnCopyInvite" type="button" style="padding:8px 14px; font-size:0.86rem;">📋 Copy Link</button>
       </div>
+      <div class="row" style="justify-content:center; margin-top:8px; gap:6px;">
+        <input id="lobbyInviteName" type="text" maxlength="14" placeholder="Friend's name to ping..." style="max-width:190px; padding:7px 10px; font-size:0.86rem;" />
+        <button class="btn gold" id="btnLobbySendInvite" type="button" style="padding:7px 12px; font-size:0.84rem;">Send In-App</button>
+      </div>
       <div class="row" style="justify-content:center; margin-top:12px;">
         <input id="lobbyNameInput" type="text" maxlength="14" placeholder="Change your name..." style="max-width:200px; text-align:center;" />
         <button class="btn secondary" id="btnUpdateLobbyName" type="button">Update Name</button>
@@ -428,6 +432,18 @@
     <div id="puShopList" class="player-list"></div>
     <div class="row" style="justify-content:flex-end; margin-top:12px;">
       <button class="btn secondary" id="btnClosePuModal" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- IN-APP INVITE POPUP MODAL -->
+<div class="modal-backdrop" id="incomingInviteModal">
+  <div class="modal" style="text-align:center;">
+    <h2>📨 Game Invite!</h2>
+    <p id="incomingInviteText" style="font-size:1.05rem; margin:10px 0 16px;"></p>
+    <div class="row" style="justify-content:center; gap:10px;">
+      <button class="btn good" id="btnAcceptInvite" type="button">✅ Join Room</button>
+      <button class="btn secondary" id="btnDeclineInvite" type="button">✕ Decline</button>
     </div>
   </div>
 </div>
@@ -1429,6 +1445,28 @@ ${url}`);
     }
   }
 
+  function normalizeNameKey(name) {
+    return (name || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  async function sendInAppInvite(friendName, roomCodeVal, style) {
+    const fKey = normalizeNameKey(friendName);
+    if (!fKey) return false;
+    try {
+      const db = await ensureFirebase();
+      const fromName = saveData.profileName || saveData.nickname || document.getElementById('onlineName').value.trim() || 'A friend';
+      await db.ref('invites/' + fKey).push({
+        from: fromName,
+        roomCode: roomCodeVal,
+        mode: style,
+        createdAt: Date.now()
+      });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   async function quickInviteFriend(friendName, style) {
     onlineStyle = style;
     document.querySelectorAll('#onlineStyleChips .chip').forEach(x => {
@@ -1441,7 +1479,12 @@ ${url}`);
     }
     await createOnlineRoom();
     if (roomCode) {
-      await shareOrCopyInvite(roomCode, style, friendName, true);
+      const sent = await sendInAppInvite(friendName, roomCode, style);
+      if (sent) {
+        showToast(`📨 Invite sent to ${friendName} in Quest & Play!`);
+      } else {
+        showToast(`Room ${roomCode} ready — tap Share Invite Link to send!`);
+      }
     }
   }
 
@@ -2240,6 +2283,86 @@ ${url}`);
       document.getElementById('saveModal').classList.remove('active');
     };
     document.getElementById('btnSyncNow').onclick = () => pushCloudSave(true);
+
+    // Wire up Lobby in-app invite button
+    document.getElementById('btnLobbySendInvite').onclick = async () => {
+      if (!roomCode) return;
+      const inp = document.getElementById('lobbyInviteName');
+      const target = (inp.value || '').trim().slice(0, 14);
+      if (!target) return showToast('Enter a friend\'s name first!');
+      const ok = await sendInAppInvite(target, roomCode, activeRoomStyle);
+      if (ok) {
+        inp.value = '';
+        showToast(`📨 Invite sent to ${target}!`);
+      } else {
+        showToast('Could not send invite right now.');
+      }
+    };
+
+    // Listen for incoming in-app invites
+    let inviteWatchRef = null;
+    let pendingInvite = null;
+    async function startInviteWatcher() {
+      const myName = saveData.profileName || saveData.nickname || '';
+      const myKey = normalizeNameKey(myName);
+      if (!myKey) return;
+      try {
+        const db = await ensureFirebase();
+        if (inviteWatchRef) inviteWatchRef.off();
+        inviteWatchRef = db.ref('invites/' + myKey);
+        inviteWatchRef.on('child_added', snap => {
+          const inv = snap.val();
+          if (!inv || !inv.roomCode) return;
+          // Ignore stale invites older than 15 minutes
+          if (inv.createdAt && (Date.now() - inv.createdAt) > 15 * 60 * 1000) {
+            snap.ref.remove().catch(() => {});
+            return;
+          }
+          pendingInvite = { inv, ref: snap.ref };
+          const modeLabel = inv.mode === 'coop' ? '🤝 Team Co-op' : '⚔️ Versus';
+          document.getElementById('incomingInviteText').innerHTML =
+            `<strong>${inv.from || 'A friend'}</strong> invited you to a <strong>${modeLabel}</strong> game!<br>Room Code: <span style="color:#facc15; font-weight:900; letter-spacing:2px;">${inv.roomCode}</span>`;
+          document.getElementById('incomingInviteModal').classList.add('active');
+          beep(740, 0.14, 'triangle');
+        });
+      } catch (e) {}
+    }
+
+    document.getElementById('btnAcceptInvite').onclick = async () => {
+      document.getElementById('incomingInviteModal').classList.remove('active');
+      if (!pendingInvite) return;
+      const { inv, ref } = pendingInvite;
+      pendingInvite = null;
+      ref.remove().catch(() => {});
+      playMode = 'online';
+      document.querySelectorAll('.mode-tab').forEach(t => {
+        t.classList.toggle('active', t.dataset.playmode === 'online');
+      });
+      document.getElementById('local2pBox').style.display = 'none';
+      document.getElementById('onlineBox').style.display = 'block';
+      document.getElementById('joinCodeInput').value = inv.roomCode;
+      if (!document.getElementById('onlineName').value.trim()) {
+        const savedName = saveData.profileName || saveData.nickname || '';
+        if (savedName) document.getElementById('onlineName').value = savedName;
+      }
+      await joinOnlineRoom();
+    };
+
+    document.getElementById('btnDeclineInvite').onclick = () => {
+      document.getElementById('incomingInviteModal').classList.remove('active');
+      if (pendingInvite) {
+        pendingInvite.ref.remove().catch(() => {});
+        pendingInvite = null;
+      }
+    };
+
+    startInviteWatcher();
+    // Restart invite watcher when player links/updates profile name
+    const origLinkClick = document.getElementById('btnLinkProfile').onclick;
+    document.getElementById('btnLinkProfile').onclick = async () => {
+      await origLinkClick();
+      startInviteWatcher();
+    };
 
     // Auto-fill Online Room join code if opened from an invite link (?join=XXXX)
     try {
