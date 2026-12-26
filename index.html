@@ -120,12 +120,21 @@
     background: #020617; border-radius: 14px; border: 2px solid rgba(56,189,248,0.35);
     display: block; margin: 0 auto; touch-action: none;
   }
-  .touch-controls { display: flex; justify-content: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
-  .touch-btn {
-    width: 64px; height: 56px; border-radius: 14px; background: var(--card-2);
-    border: 2px solid rgba(255,255,255,0.18); color: var(--text); font-size: 1.4rem; font-weight: 900;
-    cursor: pointer; user-select: none;
+  .touch-controls {
+    display: grid; justify-content: center; gap: 10px; margin-top: 12px;
+    grid-template-columns: repeat(3, 72px);
+    grid-template-areas: ". up ." "left action right" ". down .";
   }
+  .touch-btn {
+    width: 72px; height: 60px; border-radius: 14px; background: var(--card-2);
+    border: 2px solid rgba(255,255,255,0.18); color: var(--text); font-size: 1.4rem; font-weight: 900;
+    cursor: pointer; user-select: none; -webkit-user-select: none;
+    touch-action: none; -webkit-tap-highlight-color: transparent;
+  }
+  .touch-btn:active { background: rgba(56,189,248,0.35); }
+  #tcUp { grid-area: up; } #tcLeft { grid-area: left; } #tcAction { grid-area: action; }
+  #tcRight { grid-area: right; } #tcDown { grid-area: down; }
+  .game-hint { text-align: center; font-weight: 700; font-size: 0.92rem; margin: 0 0 10px; color: #bae6fd; }
   .modal-backdrop {
     position: fixed; inset: 0; background: rgba(2,6,23,0.78); z-index: 100;
     display: none; align-items: center; justify-content: center; padding: 16px;
@@ -305,6 +314,11 @@
       <h2 id="resultTitle">Quest Complete!</h2>
       <p id="resultSummary" class="muted"></p>
       <div id="onlineLeaderboard" style="margin-top:10px;"></div>
+      <div class="row" style="justify-content:center; margin-top:12px; gap:10px;">
+        <button class="btn good" id="btnQuestAgain" type="button" style="display:none;">Play Quest Again ↻</button>
+        <button class="btn gold" id="btnRematch" type="button" style="display:none;">🔁 Rematch — back to lobby</button>
+      </div>
+      <p class="muted" id="rematchWaitText" style="display:none; text-align:center; margin:10px 0 0;">Waiting for the host to start a rematch…</p>
     </div>
     <div class="card">
       <div class="row" style="justify-content:space-between; margin-bottom:10px;">
@@ -336,11 +350,14 @@
           <span id="liveArcadePlayers">Waiting...</span>
         </div>
       </div>
+      <p class="game-hint" id="gameHint"></p>
       <canvas id="gameCanvas" width="640" height="480"></canvas>
       <div class="touch-controls" id="touchControls">
-        <button class="touch-btn" id="tcLeft" type="button">◀</button>
-        <button class="touch-btn" id="tcAction" type="button">⚡</button>
-        <button class="touch-btn" id="tcRight" type="button">▶</button>
+        <button class="touch-btn" id="tcUp" type="button" aria-label="Move up">▲</button>
+        <button class="touch-btn" id="tcLeft" type="button" aria-label="Move left">◀</button>
+        <button class="touch-btn" id="tcAction" type="button" aria-label="Action">⚡</button>
+        <button class="touch-btn" id="tcRight" type="button" aria-label="Move right">▶</button>
+        <button class="touch-btn" id="tcDown" type="button" aria-label="Move down">▼</button>
       </div>
       <div class="row" style="justify-content:center; margin-top:14px;">
         <button class="btn secondary" id="btnExitGame" type="button">⬅️ Back to Arcade</button>
@@ -348,7 +365,7 @@
       </div>
     </div>
   </section>
-  <div class="muted" style="text-align:center; font-size:0.75rem; padding:10px 0 18px;">Build P3 · 26 Dec</div>
+  <div class="muted" style="text-align:center; font-size:0.75rem; padding:10px 0 18px;">Build P4 · 26 Dec</div>
 </main>
 
 <!-- AUTO CLOUD PROFILE MODAL -->
@@ -359,7 +376,10 @@
     <label for="profileNameInput" style="display:block; font-weight:700; font-size:0.88rem; margin-bottom:6px;">Player Name</label>
     <input id="profileNameInput" type="text" maxlength="14" placeholder="e.g. Josh" style="width:100%; margin-bottom:10px;" />
     <label for="profilePinInput" style="display:block; font-weight:700; font-size:0.88rem; margin-bottom:6px;">4-Digit Secret PIN (so only his save loads)</label>
-    <input id="profilePinInput" type="text" inputmode="numeric" maxlength="4" placeholder="e.g. 1234" style="width:100%; margin-bottom:12px;" />
+    <div class="row" style="margin-bottom:12px; gap:8px;">
+      <input id="profilePinInput" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4" placeholder="e.g. 1234" style="flex:1;" />
+      <button class="btn secondary" id="btnTogglePin" type="button" aria-label="Show or hide PIN">👁️ Show</button>
+    </div>
     <div class="row" style="margin-bottom:12px;">
       <button class="btn good" id="btnLinkProfile" type="button" style="flex:1;">Link &amp; Load Save</button>
       <button class="btn secondary" id="btnSyncNow" type="button">Sync Now</button>
@@ -445,6 +465,19 @@
     <div id="puShopList" class="player-list"></div>
     <div class="row" style="justify-content:flex-end; margin-top:12px;">
       <button class="btn secondary" id="btnClosePuModal" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- SPEND CONFIRMATION MODAL -->
+<div class="modal-backdrop" id="spendModal">
+  <div class="modal" style="text-align:center;">
+    <h2>🪙 Spend coins?</h2>
+    <p id="spendText" style="font-size:1.05rem; margin:10px 0 6px;"></p>
+    <p class="muted" id="spendBalance" style="margin:0 0 16px;"></p>
+    <div class="row" style="justify-content:center; gap:10px;">
+      <button class="btn good" id="btnSpendYes" type="button">✅ Yes, spend!</button>
+      <button class="btn secondary" id="btnSpendNo" type="button">↩️ Not yet</button>
     </div>
   </div>
 </div>
@@ -861,6 +894,28 @@ window.QUEST_FIREBASE_CONFIG = {
     }
   }
 
+  // Phase 4: one friendly confirmation before any coin spend, so a
+  // stray tap can't drain a child's coins. Cancelling spends nothing.
+  let pendingSpend = null;
+  function confirmSpend(cost, label, onYes) {
+    pendingSpend = { cost, onYes };
+    document.getElementById('spendText').textContent =
+      'Spend ' + cost + '🪙 coins on ' + label + '?';
+    const bal = saveData.coins || 0;
+    document.getElementById('spendBalance').textContent =
+      'You have ' + bal + '🪙 — after this you will have ' + (bal - cost) + '🪙.';
+    document.getElementById('spendModal').classList.add('active');
+  }
+  function resolveSpend(yes) {
+    document.getElementById('spendModal').classList.remove('active');
+    const p = pendingSpend;
+    pendingSpend = null;
+    if (yes && p) {
+      if ((saveData.coins || 0) < p.cost) return showToast('Need ' + p.cost + '🪙 coins!');
+      p.onYes();
+    }
+  }
+
   function showToast(msg) {
     const t = document.getElementById('toast');
     if (!t) return;
@@ -1237,13 +1292,15 @@ window.QUEST_FIREBASE_CONFIG = {
         const def = POWERUP_DEFS.find(x => x.id === id);
         if (!def) return;
         if ((saveData.coins || 0) < def.cost) return showToast(`Need ${def.cost}🪙 coins!`);
-        saveData.coins -= def.cost;
-        saveData.powerups[id] = (saveData.powerups[id] || 0) + 1;
-        persistSave();
-        beep(720, 0.1, 'triangle');
-        showToast(`Bought ${def.icon} ${def.name}!`);
-        renderPowerupsModal();
-        updateQuizPowerupButtons();
+        confirmSpend(def.cost, def.icon + ' ' + def.name, () => {
+          saveData.coins -= def.cost;
+          saveData.powerups[id] = (saveData.powerups[id] || 0) + 1;
+          persistSave();
+          beep(720, 0.1, 'triangle');
+          showToast(`Bought ${def.icon} ${def.name}!`);
+          renderPowerupsModal();
+          updateQuizPowerupButtons();
+        });
       };
     });
   }
@@ -1605,16 +1662,16 @@ window.QUEST_FIREBASE_CONFIG = {
 
   // 10 Arcade Games Definitions
   const GAMES = [
-    { id: 'space', name: 'Space Blaster', emoji: '🚀', desc: 'Blast falling meteors!' },
-    { id: 'gems', name: 'Gem Catcher', emoji: '💎', desc: 'Catch glowing gems, dodge bombs!' },
-    { id: 'dino', name: 'Dino Jump', emoji: '🦖', desc: 'Jump over cacti!' },
-    { id: 'bricks', name: 'Brick Breaker', emoji: '🧱', desc: 'Bounce the ball to clear bricks!' },
-    { id: 'snake', name: 'Neon Snake', emoji: '🐍', desc: 'Eat apples & grow longer!' },
-    { id: 'bubble', name: 'Bubble Pop', emoji: '🫧', desc: 'Tap bubbles before they escape!' },
-    { id: 'rocket', name: 'Flappy Rocket', emoji: '🔥', desc: 'Tap to fly through gates!' },
-    { id: 'whack', name: 'Whack-a-Bot', emoji: '🤖', desc: 'Bonk the popping robots!' },
-    { id: 'penalty', name: 'Penalty Kick', emoji: '⚽', desc: 'Beat the diving goalkeeper!' },
-    { id: 'memory', name: 'Memory Match', emoji: '🃏', desc: 'Match emoji pairs fast!' }
+    { id: 'space', name: 'Space Blaster', emoji: '🚀', desc: 'Blast falling meteors!', hint: '◀ ▶ or drag to move • ⚡ or tap the sky to shoot!', controls: ['left', 'action', 'right'] },
+    { id: 'gems', name: 'Gem Catcher', emoji: '💎', desc: 'Catch glowing gems, dodge bombs!', hint: '◀ ▶ or drag to move • catch 💎, dodge 💣!', controls: ['left', 'right'] },
+    { id: 'dino', name: 'Dino Jump', emoji: '🦖', desc: 'Jump over cacti!', hint: 'Tap the game or press ⚡ to jump over the 🌵!', controls: ['action'] },
+    { id: 'bricks', name: 'Brick Breaker', emoji: '🧱', desc: 'Bounce the ball to clear bricks!', hint: 'Use the arrows ▲▼◀▶ or drag to smash every 🧱!', controls: ['up', 'left', 'right', 'down'] },
+    { id: 'snake', name: 'Neon Snake', emoji: '🐍', desc: 'Eat apples & grow longer!', hint: 'Use the arrows ▲▼◀▶ or drag to gobble the 🍎!', controls: ['up', 'left', 'right', 'down'] },
+    { id: 'bubble', name: 'Bubble Pop', emoji: '🫧', desc: 'Tap bubbles before they escape!', hint: 'Tap the 🫧 bubbles to pop them!', controls: [] },
+    { id: 'rocket', name: 'Flappy Rocket', emoji: '🔥', desc: 'Tap to fly through gates!', hint: 'Tap the game or press ⚡ to fly up — dodge the 🚧!', controls: ['action'] },
+    { id: 'whack', name: 'Whack-a-Bot', emoji: '🤖', desc: 'Bonk the popping robots!', hint: 'Tap the 🤖 robots to bonk them!', controls: [] },
+    { id: 'penalty', name: 'Penalty Kick', emoji: '⚽', desc: 'Beat the diving goalkeeper!', hint: "Tap inside the goal where the keeper ISN'T!", controls: [] },
+    { id: 'memory', name: 'Memory Match', emoji: '🃏', desc: 'Match emoji pairs fast!', hint: 'Tap two cards to find matching pairs!', controls: [] }
   ];
 
   // App state
@@ -1634,11 +1691,17 @@ window.QUEST_FIREBASE_CONFIG = {
   let fbReady = false;
   let fbDb = null;
   let roomCode = null;
-  let playerId = 'p_' + Math.random().toString(36).slice(2, 8);
+  let playerId = 'p_' + (Math.random().toString(36).slice(2, 8) + 'xxxxxx').slice(0, 6);
   let isHost = false;
   let roomRef = null;
   let onlineStyle = 'coop'; // 'coop' or 'versus'
   let activeRoomStyle = 'versus';
+  const MAX_ROOM_PLAYERS = 6;
+  let myPlayerRef = null;      // our players/<id> ref, for onDisconnect cleanup
+  let roomSeenHost = false;    // guests: have we ever seen the host in this room?
+  let prevRoomStatus = null;   // for playing -> lobby rematch transitions
+  let lastRoomPlayerIds = [];  // for host resetting scores on rematch
+  let leavingRoom = false;     // intentional leave: don't treat as host-left
 
   function showScreen(id) {
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -1882,23 +1945,40 @@ ${url}`);
   async function createOnlineRoom() {
     const status = document.getElementById('onlineStatus');
     try {
-      status.textContent = 'Creating room...';
-      const db = await ensureFirebase();
-      roomCode = randomCode();
-      isHost = true;
-      roomRef = db.ref('rooms/' + roomCode);
       const nick = getRequiredOnlineName();
       if (!nick) { status.textContent = 'Enter your name above before creating a room.'; return; }
-      await roomRef.set({
-        status: 'lobby',
-        matchStyle: onlineStyle,
-        seed: Math.floor(Math.random() * 1e9),
-        qMode, topic, ageGroup,
-        createdAt: Date.now()
-      });
-      const meRef = roomRef.child('players/' + playerId);
-      await meRef.set({ name: nick, ready: false, score: 0, progress: 0, arcade: 0, host: true });
-      meRef.onDisconnect().remove();
+      status.textContent = 'Creating room...';
+      const db = await ensureFirebase();
+      // Phase 4: never overwrite someone else's room. Claim a code with a
+      // transaction (only succeeds if the code is unused); retry on collision.
+      let claimed = null;
+      for (let attempt = 0; attempt < 8 && !claimed; attempt++) {
+        const code = randomCode();
+        const ref = db.ref('rooms/' + code);
+        const result = await ref.transaction(current => {
+          if (current) return; // taken — abort, try another code
+          return {
+            status: 'lobby',
+            matchStyle: onlineStyle,
+            seed: Math.floor(Math.random() * 1e9),
+            qMode, topic, ageGroup,
+            createdAt: Date.now(),
+            players: {
+              [playerId]: { name: nick, ready: false, score: 0, progress: 0, arcade: 0, host: true }
+            }
+          };
+        });
+        if (result && result.committed) claimed = { code, ref };
+      }
+      if (!claimed) {
+        status.textContent = 'Could not find a free room code — please try again!';
+        return showToast('Could not create a room — try again!');
+      }
+      roomCode = claimed.code;
+      isHost = true;
+      roomRef = claimed.ref;
+      myPlayerRef = roomRef.child('players/' + playerId);
+      myPlayerRef.onDisconnect().remove();
       subscribeRoom();
       showScreen('screenLobby');
     } catch (e) {
@@ -1912,21 +1992,39 @@ ${url}`);
     const code = (document.getElementById('joinCodeInput').value || '').trim().toUpperCase();
     if (code.length !== 4) return showToast('Enter a 4-letter room code!');
     try {
+      const nick = getRequiredOnlineName();
+      if (!nick) { status.textContent = 'Enter your name above before joining a room.'; return; }
       status.textContent = 'Joining room ' + code + '...';
       const db = await ensureFirebase();
-      roomRef = db.ref('rooms/' + code);
-      const snap = await roomRef.once('value');
+      const ref = db.ref('rooms/' + code);
+      const snap = await ref.once('value');
       if (!snap.exists()) {
         status.textContent = 'Room ' + code + ' not found.';
         return showToast('Room not found!');
       }
+      const room = snap.val() || {};
+      // Phase 4: don't drop a late joiner straight into a running quiz.
+      if (room.status === 'playing') {
+        status.textContent = 'That game has already started!';
+        return showToast('⏳ That game already started — ask them to invite you to the rematch!');
+      }
+      // Phase 4: player cap, claimed atomically so two joiners can't both
+      // squeeze past the limit.
+      const joinResult = await ref.child('players').transaction(players => {
+        const current = players || {};
+        if (!current[playerId] && Object.keys(current).length >= MAX_ROOM_PLAYERS) return;
+        current[playerId] = { name: nick, ready: false, score: 0, progress: 0, arcade: 0, host: false };
+        return current;
+      });
+      if (!joinResult || !joinResult.committed) {
+        status.textContent = 'That room is full!';
+        return showToast('🚪 That room is full (' + MAX_ROOM_PLAYERS + ' players max)!');
+      }
       roomCode = code;
       isHost = false;
-      const nick = getRequiredOnlineName();
-      if (!nick) { status.textContent = 'Enter your name above before joining a room.'; return; }
-      const meRef = roomRef.child('players/' + playerId);
-      await meRef.set({ name: nick, ready: false, score: 0, progress: 0, arcade: 0, host: false });
-      meRef.onDisconnect().remove();
+      roomRef = ref;
+      myPlayerRef = roomRef.child('players/' + playerId);
+      myPlayerRef.onDisconnect().remove();
       subscribeRoom();
       showScreen('screenLobby');
     } catch (e) {
@@ -1936,11 +2034,34 @@ ${url}`);
   }
 
   function subscribeRoom() {
+    roomSeenHost = false;
+    prevRoomStatus = null;
+    leavingRoom = false;
     document.getElementById('lobbyRoomCode').textContent = roomCode;
     document.getElementById('btnHostStart').style.display = isHost ? 'inline-flex' : 'none';
     roomRef.on('value', snap => {
       const data = snap.val();
-      if (!data) return;
+      if (!data) {
+        // Room deleted (host left intentionally). Guests must not be stranded.
+        if (!isHost && !leavingRoom && roomRef) handleHostLeft(true);
+        return;
+      }
+      const playerMap = data.players || {};
+      lastRoomPlayerIds = Object.keys(playerMap);
+      const hostPresent = Object.values(playerMap).some(p => p && p.host);
+      if (hostPresent) roomSeenHost = true;
+      if (!isHost && roomSeenHost && !hostPresent && !leavingRoom) {
+        // Host disconnected (their player entry was removed on disconnect).
+        handleHostLeft(false);
+        return;
+      }
+      if (prevRoomStatus === 'playing' && data.status === 'lobby') {
+        // Host started a rematch: everyone back to the lobby, scores reset.
+        stopGame();
+        showToast('🔁 Rematch! Back to the lobby…');
+        showScreen('screenLobby');
+      }
+      prevRoomStatus = data.status;
       const list = document.getElementById('lobbyPlayers');
       activeRoomStyle = data.matchStyle || 'versus';
       const isCoop = activeRoomStyle === 'coop';
@@ -2012,12 +2133,66 @@ ${url}`);
     });
   }
 
-  function leaveRoom() {
-    if (roomRef) {
-      try { roomRef.child('players/' + playerId).remove(); roomRef.off(); } catch (e) {}
-    }
+  function detachFromRoom() {
+    if (roomRef) { try { roomRef.off(); } catch (e) {} }
+    if (myPlayerRef) { try { myPlayerRef.onDisconnect().cancel(); } catch (e) {} }
     roomRef = null; roomCode = null; isHost = false;
+    myPlayerRef = null; roomSeenHost = false; prevRoomStatus = null;
+    lastRoomPlayerIds = [];
+  }
+
+  function leaveRoom() {
+    leavingRoom = true;
+    const ref = roomRef;
+    const wasHost = isHost;
+    detachFromRoom();
+    if (ref) {
+      try {
+        // Host leaving closes the room so guests get a clear message
+        // instead of waiting forever; guests just remove themselves.
+        if (wasHost) ref.remove().catch(() => {});
+        else ref.child('players/' + playerId).remove().catch(() => {});
+      } catch (e) {}
+    }
     showScreen('screenHome');
+  }
+
+  // Phase 4: host left or disconnected — tell the guest plainly and take
+  // them home cleanly instead of stranding them in the lobby/quiz.
+  function handleHostLeft(roomGone) {
+    const ref = roomRef;
+    const lastOneOut = lastRoomPlayerIds.length <= 1;
+    leavingRoom = true;
+    detachFromRoom();
+    stopGame();
+    if (ref && !roomGone) {
+      try {
+        // Clean up after ourselves; if we're the last player left in an
+        // abandoned room, delete the room so the code frees up.
+        if (lastOneOut) ref.remove().catch(() => {});
+        else ref.child('players/' + playerId).remove().catch(() => {});
+      } catch (e) {}
+    }
+    showToast('👋 The host left the room — back home you go!');
+    showScreen('screenHome');
+  }
+
+  // Phase 4 rematch: host sends everyone back to the lobby with scores
+  // reset, same room/code — no recreating. Within existing rules fields.
+  async function startRematch() {
+    if (!roomRef || !isHost) return;
+    try {
+      const updates = { status: 'lobby', seed: Math.floor(Math.random() * 1e9) };
+      lastRoomPlayerIds.forEach(id => {
+        updates['players/' + id + '/score'] = 0;
+        updates['players/' + id + '/progress'] = 0;
+        updates['players/' + id + '/arcade'] = 0;
+        updates['players/' + id + '/ready'] = false;
+      });
+      await roomRef.update(updates);
+    } catch (e) {
+      showToast('Could not start the rematch — check your connection!');
+    }
   }
 
   // Quiz Flow
@@ -2155,6 +2330,10 @@ ${url}`);
       } else {
         document.getElementById('resultSummary').textContent = `You earned +${quizScore*10 + bonus}🪙 coins! Pick an arcade game below.`;
       }
+      // Phase 4: Play Quest Again (solo/local) or host Rematch (online).
+      document.getElementById('btnQuestAgain').style.display = roomRef ? 'none' : 'inline-flex';
+      document.getElementById('btnRematch').style.display = (roomRef && isHost) ? 'inline-flex' : 'none';
+      document.getElementById('rematchWaitText').style.display = (roomRef && !isHost) ? 'block' : 'none';
       renderArcadeShop();
       showScreen('screenArcade');
     }
@@ -2208,15 +2387,18 @@ ${url}`);
           if (lvl === 3 && unlocked < 2) return showToast('Unlock Level 2 PRO first!');
           const cost = lvl === 2 ? 150 : 350;
           if ((saveData.coins || 0) < cost) return showToast(`Need ${cost}🪙 coins!`);
-          saveData.coins -= cost;
-          if (!saveData.unlockedLevels) saveData.unlockedLevels = {};
-          saveData.unlockedLevels[gid] = lvl;
-          selectedLvl[gid] = lvl;
-          persistSave();
-          checkAchievements();
-          burstConfetti();
-          showToast(`Unlocked Level ${lvl}!`);
-          renderArcadeShop();
+          const meta = GAMES.find(x => x.id === gid);
+          confirmSpend(cost, (meta ? meta.emoji + ' ' + meta.name + ' ' : '') + 'Level ' + lvl + (lvl === 2 ? ' PRO' : ' TURBO'), () => {
+            saveData.coins -= cost;
+            if (!saveData.unlockedLevels) saveData.unlockedLevels = {};
+            saveData.unlockedLevels[gid] = lvl;
+            selectedLvl[gid] = lvl;
+            persistSave();
+            checkAchievements();
+            burstConfetti();
+            showToast(`Unlocked Level ${lvl}!`);
+            renderArcadeShop();
+          });
         }
       };
     });
@@ -2229,6 +2411,7 @@ ${url}`);
   // Mini-Game Engine
   let gameLoopId = null;
   let activeGame = null;
+  let lastGame = null; // Phase 4: survives finishGame so Play Again works
   let keys = {};
   const cv = document.getElementById('gameCanvas');
   const ctx = cv.getContext('2d');
@@ -2271,6 +2454,16 @@ ${url}`);
     stopGame();
     const meta = GAMES.find(x => x.id === gid);
     activeGame = { gid, lvl };
+    lastGame = { gid, lvl };
+    document.getElementById('gameHint').textContent = meta.hint || '';
+    // Show only the touch buttons this game actually uses.
+    const tcMap = { up: 'tcUp', left: 'tcLeft', action: 'tcAction', right: 'tcRight', down: 'tcDown' };
+    Object.keys(tcMap).forEach(k => {
+      const el = document.getElementById(tcMap[k]);
+      if (el) el.style.display = (meta.controls || []).includes(k) ? '' : 'none';
+    });
+    document.getElementById('touchControls').style.display =
+      (meta.controls && meta.controls.length) ? 'grid' : 'none';
     document.getElementById('activeGameTitle').textContent = `${meta.emoji} ${meta.name}`;
     document.getElementById('activeGameLvl').textContent = lvl;
     document.getElementById('activeGameScore').textContent = '0';
@@ -2300,6 +2493,8 @@ ${url}`);
     let px = W / 2, py = H - 50;
     let items = [], bullets = [], spawnT = 0;
 
+    cv.onpointerdown = null;
+    cv.onpointermove = null;
     if (gid === 'memory') {
       const icons = ['🚀','🦁','🎮','⭐','💎','🔥','⚽','🤖','🦖','🌈'].slice(0, lvl===3?8:lvl===2?6:4);
       let deck = icons.concat(icons).sort(() => Math.random() - 0.5).map((ic, i) => ({ ic, open:false, done:false, x:0, y:0 }));
@@ -2377,6 +2572,43 @@ ${url}`);
       }
     };
 
+    // Phase 4: drag on the canvas to move (phones), plus a shared
+    // jump/flap for Dino & Rocket from tap, ⚡ button or ↑ key.
+    let dragging = false;
+    const dragGames = ['space', 'gems', 'snake', 'bricks'];
+    function canvasPos(e) {
+      const r = cv.getBoundingClientRect();
+      return {
+        x: (e.clientX - r.left) * (W / r.width),
+        y: (e.clientY - r.top) * (H / r.height)
+      };
+    }
+    function jumpOrFlap() {
+      if (gid === 'rocket') py -= 52;
+      else if (gid === 'dino' && py >= H - 65) py -= 130;
+    }
+    if (dragGames.includes(gid)) {
+      cv.onpointerdown = e => {
+        dragging = true;
+        const p = canvasPos(e);
+        px = Math.max(25, Math.min(W - 25, p.x));
+        if (gid === 'snake' || gid === 'bricks') py = Math.max(25, Math.min(H - 25, p.y));
+        if (cv.setPointerCapture && e.pointerId !== undefined) {
+          try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+      };
+      cv.onpointermove = e => {
+        if (!dragging) return;
+        e.preventDefault();
+        const p = canvasPos(e);
+        px = Math.max(25, Math.min(W - 25, p.x));
+        if (gid === 'snake' || gid === 'bricks') py = Math.max(25, Math.min(H - 25, p.y));
+      };
+      cv.onpointerup = () => { dragging = false; };
+      cv.onpointercancel = () => { dragging = false; };
+    }
+
+    let prevAction = false;
     function loop(now) {
       if (!activeGame) return;
       const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
@@ -2386,6 +2618,9 @@ ${url}`);
 
       if (keys.ArrowLeft) px = Math.max(25, px - 340 * dt);
       if (keys.ArrowRight) px = Math.min(W - 25, px + 340 * dt);
+      const actionNow = !!(keys.action || keys.ArrowUp);
+      if (actionNow && !prevAction && (gid === 'dino' || gid === 'rocket')) jumpOrFlap();
+      prevAction = actionNow;
       if (keys.action && gid === 'space' && spawnT > 0.18) { bullets.push({x:px,y:py-18}); }
 
       spawnT += dt;
@@ -2566,10 +2801,26 @@ ${url}`);
 
     // Game buttons
     document.getElementById('btnExitGame').onclick = () => { stopGame(); renderArcadeShop(); showScreen('screenArcade'); };
-    document.getElementById('btnReplayGame').onclick = () => { if (activeGame) launchGame(activeGame.gid, activeGame.lvl); };
+    // Phase 4: finishGame() clears activeGame, so replay uses lastGame.
+    document.getElementById('btnReplayGame').onclick = () => { if (lastGame) launchGame(lastGame.gid, lastGame.lvl); };
+    document.getElementById('btnQuestAgain').onclick = () => { if (!roomRef) startQuiz(false); };
+    document.getElementById('btnRematch').onclick = startRematch;
+    document.getElementById('btnSpendYes').onclick = () => resolveSpend(true);
+    document.getElementById('btnSpendNo').onclick = () => resolveSpend(false);
+    document.getElementById('btnTogglePin').onclick = () => {
+      const inp = document.getElementById('profilePinInput');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      document.getElementById('btnTogglePin').textContent = show ? '🙈 Hide' : '👁️ Show';
+    };
 
     // Controls
-    window.addEventListener('keydown', e => { keys[e.key] = true; if (e.key === ' ') keys.action = true; });
+    window.addEventListener('keydown', e => {
+      keys[e.key] = true;
+      if (e.key === ' ') keys.action = true;
+      // Don't scroll the page with arrows/space while a game is running.
+      if (activeGame && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+    });
     window.addEventListener('keyup', e => { keys[e.key] = false; if (e.key === ' ') keys.action = false; });
     const bindHold = (id, key) => {
       const el = document.getElementById(id);
@@ -2579,6 +2830,8 @@ ${url}`);
       el.addEventListener('pointercancel', () => keys[key] = false);
       el.addEventListener('pointerleave', () => keys[key] = false);
     };
+    bindHold('tcUp', 'ArrowUp');
+    bindHold('tcDown', 'ArrowDown');
     bindHold('tcLeft', 'ArrowLeft');
     bindHold('tcRight', 'ArrowRight');
     bindHold('tcAction', 'action');
