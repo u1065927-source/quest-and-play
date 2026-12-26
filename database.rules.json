@@ -1,0 +1,229 @@
+{
+  "rules": {
+    "$other": {
+      ".read": false,
+      ".write": false
+    },
+    ".read": false,
+    ".write": false,
+    "friendCodes": {
+      "$code": {
+        "$other": {
+          ".validate": false
+        },
+        ".read": "auth != null && $code.matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/)",
+        ".validate": "newData.hasChildren(['name', 'profileId'])",
+        ".write": "auth != null && $code.matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/) && (!data.exists() || !newData.exists() || newData.child('profileId').val() === data.child('profileId').val())",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+        },
+        "profileId": {
+          ".validate": "newData.isString() && newData.val().matches(/^p_[0-9a-f]{32}$/)"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4102444800000"
+        }
+      },
+      ".read": false,
+      ".write": false
+    },
+    "invites": {
+      "$code": {
+        "$inviteId": {
+          "$other": {
+            ".validate": false
+          },
+          ".validate": "newData.hasChildren(['from', 'fromCode', 'roomCode', 'mode', 'createdAt'])",
+          "createdAt": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4102444800000"
+          },
+          "from": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+          },
+          "fromCode": {
+            ".validate": "newData.isString() && newData.val().matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/)"
+          },
+          "mode": {
+            ".validate": "newData.isString() && (newData.val() === 'coop' || newData.val() === 'versus')"
+          },
+          "roomCode": {
+            ".validate": "newData.isString() && newData.val().matches(/^[ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/)"
+          }
+        },
+        ".read": "auth != null && $code.matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/)",
+        ".write": "auth != null && $code.matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/)"
+      },
+      ".read": false,
+      ".write": false
+    },
+    "leaderboard": {
+      "$id": {
+        "$other": {
+          ".validate": false
+        },
+        ".validate": "newData.hasChildren()",
+        ".write": "auth != null && $id.matches(/^p_[0-9a-f]{32}$|^[a-z0-9]+_[0-9]{4}$/)",
+        "badges": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000"
+        },
+        "bosses": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+        },
+        "coins": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+        },
+        "quests": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+        },
+        "stars": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4102444800000"
+        }
+      },
+      ".read": "auth != null"
+    },
+    "profiles": {
+      "$id": {
+        "$other": {
+          ".validate": false
+        },
+        ".read": "auth != null && $id.matches(/^p_[0-9a-f]{32}$|^[a-z0-9]+_[0-9]{4}$/)",
+        ".validate": "newData.hasChildren()",
+        ".write": "auth != null && $id.matches(/^p_[0-9a-f]{32}$|^[a-z0-9]+_[0-9]{4}$/)",
+        "achievements": {
+          "$other": {
+            ".validate": "$other.matches(/^[a-z0-9_]{1,32}$/) && ((newData.isNumber() && newData.val() >= 0 && newData.val() <= 4102444800000) || newData.isBoolean())"
+          },
+          ".validate": "newData.hasChildren()"
+        },
+        "adminOverrideAt": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4102444800000"
+        },
+        "bossesDefeated": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+        },
+        "coins": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000"
+        },
+        "highScores": {
+          "$other": {
+            ".validate": "$other.matches(/^[a-z0-9_]{1,32}$/) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+          },
+          ".validate": "newData.hasChildren()"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+        },
+        "powerups": {
+          "$other": {
+            ".validate": "$other.matches(/^[a-zA-Z0-9_]{1,32}$/) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000"
+          },
+          ".validate": "newData.hasChildren()"
+        },
+        "questsCompleted": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+        },
+        "stars": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000"
+        },
+        "totalQuestions": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000"
+        },
+        "unlockedLevels": {
+          "$other": {
+            ".validate": "$other.matches(/^[a-z0-9_]{1,32}$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 3"
+          },
+          ".validate": "newData.hasChildren()"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4102444800000"
+        }
+      },
+      ".read": false,
+      ".write": false
+    },
+    "rooms": {
+      "$code": {
+        "$other": {
+          ".validate": false
+        },
+        ".read": "auth != null && $code.matches(/^[ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/)",
+        ".validate": "newData.hasChildren()",
+        ".write": "auth != null && $code.matches(/^[ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/)",
+        "ageGroup": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4102444800000"
+        },
+        "matchStyle": {
+          ".validate": "newData.isString() && (newData.val() === 'coop' || newData.val() === 'versus')"
+        },
+        "players": {
+          "$playerId": {
+            "$other": {
+              ".validate": false
+            },
+            ".validate": "$playerId.matches(/^p_[a-z0-9]{4,8}$/) && newData.hasChildren()",
+            "arcade": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+            },
+            "host": {
+              ".validate": "newData.isBoolean()"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+            },
+            "progress": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10"
+            },
+            "ready": {
+              ".validate": "newData.isBoolean()"
+            },
+            "score": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10"
+            }
+          },
+          ".validate": "newData.hasChildren()"
+        },
+        "qMode": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
+        },
+        "seed": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000"
+        },
+        "status": {
+          ".validate": "newData.isString() && (newData.val() === 'lobby' || newData.val() === 'playing')"
+        },
+        "topic": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+        }
+      },
+      ".read": false,
+      ".write": false
+    },
+    "syncLookup": {
+      "$hash": {
+        "$other": {
+          ".validate": false
+        },
+        ".read": "auth != null && $hash.matches(/^[0-9a-f]{64}$/)",
+        ".validate": "newData.hasChildren(['profileId'])",
+        ".write": "auth != null && $hash.matches(/^[0-9a-f]{64}$/) && (!data.exists() || !newData.exists() || newData.child('profileId').val() === data.child('profileId').val())",
+        "profileId": {
+          ".validate": "newData.isString() && newData.val().matches(/^p_[0-9a-f]{32}$/)"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4102444800000"
+        }
+      },
+      ".read": false,
+      ".write": false
+    }
+  }
+}

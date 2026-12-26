@@ -348,7 +348,7 @@
       </div>
     </div>
   </section>
-  <div class="muted" style="text-align:center; font-size:0.75rem; padding:10px 0 18px;">Build P2 · 26 Dec</div>
+  <div class="muted" style="text-align:center; font-size:0.75rem; padding:10px 0 18px;">Build P3 · 26 Dec</div>
 </main>
 
 <!-- AUTO CLOUD PROFILE MODAL -->
@@ -653,9 +653,21 @@ window.QUEST_FIREBASE_CONFIG = {
     saveLocalOnly();
     try {
       const d = db || await ensureFirebase();
-      await d.ref('friendCodes/' + saveData.inviteCode).set({
-        name, profileId: saveData.profileId, updatedAt: Date.now()
-      });
+      const mapping = () => ({ name, profileId: saveData.profileId, updatedAt: Date.now() });
+      try {
+        await d.ref('friendCodes/' + saveData.inviteCode).set(mapping());
+      } catch (e) {
+        // Phase 3 rules only allow create-or-same-profileId. If this code
+        // already belongs to a different profile (collision), pick a new
+        // code and publish that instead of leaving invites broken.
+        const snap = await d.ref('friendCodes/' + saveData.inviteCode).once('value');
+        const existing = snap.exists() ? (snap.val() || {}) : null;
+        if (!existing || existing.profileId === saveData.profileId) throw e;
+        saveData.inviteCode = newInviteCode();
+        saveLocalOnly();
+        await d.ref('friendCodes/' + saveData.inviteCode).set(mapping());
+        updateOwnInviteCodeUI();
+      }
       return true;
     } catch (e) { return false; }
   }
@@ -713,7 +725,11 @@ window.QUEST_FIREBASE_CONFIG = {
         updatedAt: Date.now()
       });
       const hash = await syncLookupKey(saveData.profileName || saveData.nickname, pinDigits());
-      await db.ref('syncLookup/' + hash).set({ profileId: key, updatedAt: Date.now() });
+      // Phase 3 rules: create-or-same-profileId, so a simultaneous first
+      // migration on another device may win the lookup. That is fine —
+      // the next pull adopts the winning profile and merges this one —
+      // so a rejected lookup write must not fail the whole cloud save.
+      await db.ref('syncLookup/' + hash).set({ profileId: key, updatedAt: Date.now() }).catch(() => {});
       await publishInviteCode(db);
       const sm = document.getElementById('btnSaveModal');
       if (sm) sm.textContent = '☁️ Saved';
@@ -1635,29 +1651,79 @@ window.QUEST_FIREBASE_CONFIG = {
     return window.QUEST_FIREBASE_CONFIG || null;
   }
 
+  // Phase 3: silent anonymous sign-in before any database access.
+  // Every database caller goes through ensureFirebase(), so gating here
+  // gates everything: cloud save, leaderboard, friends, invites, rooms.
+  // If sign-in fails or times out, ensureFirebase() throws and callers
+  // fall back to their existing offline behaviour — solo/local play is
+  // never blocked. The init promise is reset on failure so the next
+  // attempt retries (e.g. once anonymous sign-in is enabled, or the
+  // connection comes back). Auth persists across reloads (LOCAL).
+  const scriptLoadPromises = {};
   function loadScript(src) {
-    return new Promise((res, rej) => {
-      if (document.querySelector(`script[src="${src}"]`)) return res();
+    if (scriptLoadPromises[src]) return scriptLoadPromises[src];
+    scriptLoadPromises[src] = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = src; s.onload = res; s.onerror = rej;
+      s.src = src; s.onload = res;
+      s.onerror = () => { delete scriptLoadPromises[src]; rej(new Error('Could not load ' + src)); };
       document.head.appendChild(s);
     });
+    return scriptLoadPromises[src];
   }
 
+  function withTimeout(promise, ms, message) {
+    return Promise.race([
+      promise,
+      new Promise((_, rej) => setTimeout(() => rej(new Error(message)), ms))
+    ]);
+  }
+
+  let fbInitPromise = null;
   async function ensureFirebase() {
     if (fbReady && fbDb) return fbDb;
-    const cfg = getActiveFbConfig();
-    if (!cfg || !cfg.databaseURL) {
-      throw new Error('Missing databaseURL in Firebase config.');
+    if (fbInitPromise) return fbInitPromise;
+    fbInitPromise = (async () => {
+      const cfg = getActiveFbConfig();
+      if (!cfg || !cfg.databaseURL) {
+        throw new Error('Missing databaseURL in Firebase config.');
+      }
+      await loadScript('https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js');
+      await Promise.all([
+        loadScript('https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js'),
+        loadScript('https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js')
+      ]);
+      if (!window.firebase.apps.length) {
+        window.firebase.initializeApp(cfg);
+      }
+      if (!window.firebase.auth) {
+        throw new Error('Online sign-in unavailable right now.');
+      }
+      const auth = window.firebase.auth();
+      try {
+        await auth.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL);
+      } catch (e) { /* default persistence is already LOCAL */ }
+      if (!auth.currentUser) {
+        // Persisted sign-in restores asynchronously; wait briefly for it
+        // so a reload keeps the same anonymous user instead of minting
+        // a new one every time.
+        await withTimeout(new Promise(res => {
+          const unsub = auth.onAuthStateChanged(u => { unsub(); res(u); }, () => res(null));
+        }), 3000, 'auth-state-timeout').catch(() => null);
+      }
+      if (!auth.currentUser) {
+        await withTimeout(auth.signInAnonymously(), 10000, 'Online sign-in timed out.');
+      }
+      fbDb = window.firebase.database();
+      fbReady = true;
+      return fbDb;
+    })();
+    try {
+      return await fbInitPromise;
+    } catch (e) {
+      fbInitPromise = null; // allow the next attempt to retry sign-in
+      fbReady = false;
+      throw e;
     }
-    await loadScript('https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js');
-    await loadScript('https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js');
-    if (!window.firebase.apps.length) {
-      window.firebase.initializeApp(cfg);
-    }
-    fbDb = window.firebase.database();
-    fbReady = true;
-    return fbDb;
   }
 
   function randomCode() {
