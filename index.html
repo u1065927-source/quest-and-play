@@ -476,6 +476,30 @@ window.QUEST_FIREBASE_CONFIG = {
   const STORAGE_KEY = 'quest_and_play_v1';
   const FB_KEY = 'quest_and_play_fb_config';
 
+  // Phase 1: anything that came from another player / the database is
+  // untrusted text, never markup. esc() makes it safe for innerHTML and
+  // for quoted HTML attributes; num() coerces DB numbers; cleanName()
+  // tidies names at save time (14 chars, no control chars or angle brackets).
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+  function num(v) {
+    const n = Number(v);
+    return isFinite(n) ? n : 0;
+  }
+  function cleanName(v) {
+    const cleaned = String(v == null ? '' : v)
+      .replace(/[\u0000-\u001F\u007F<>]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return Array.from(cleaned).slice(0, 14).join('').trim();
+  }
+
   const DEFAULT_SAVE = {
     version: 2,
     deviceId: 'd_' + Math.random().toString(36).slice(2, 10),
@@ -526,7 +550,7 @@ window.QUEST_FIREBASE_CONFIG = {
     if (!key) return;
     try {
       const db = await ensureFirebase();
-      const displayName = saveData.profileName || saveData.nickname || 'Player';
+      const displayName = cleanName(saveData.profileName || saveData.nickname) || 'Player';
       const payload = {
         name: displayName,
         coins: saveData.coins || 0,
@@ -603,7 +627,7 @@ window.QUEST_FIREBASE_CONFIG = {
         saveData.highScores = mergedScores;
         saveData.unlockedLevels = mergedLevels;
       }
-      saveData.nickname = remote.name || saveData.profileName || saveData.nickname;
+      saveData.nickname = cleanName(remote.name) || cleanName(saveData.profileName || saveData.nickname);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (e) {}
       updateHeader();
       if (saveData.nickname) document.getElementById('onlineName').value = saveData.nickname;
@@ -709,10 +733,10 @@ window.QUEST_FIREBASE_CONFIG = {
 
   function isFriendName(name) {
     if (!name) return false;
-    const low = name.trim().toLowerCase();
-    const myName = (saveData.profileName || saveData.nickname || '').trim().toLowerCase();
+    const low = String(name).trim().toLowerCase();
+    const myName = String(saveData.profileName || saveData.nickname || '').trim().toLowerCase();
     if (myName && low === myName) return true;
-    return (saveData.friends || []).some(f => f.trim().toLowerCase() === low);
+    return (saveData.friends || []).some(f => String(f || '').trim().toLowerCase() === low);
   }
 
   async function renderGlobalLeaderboard() {
@@ -723,7 +747,7 @@ window.QUEST_FIREBASE_CONFIG = {
       const db = await ensureFirebase();
       const snap = await db.ref('leaderboard').once('value');
       const data = snap.val() || {};
-      let rows = Object.values(data).sort((a, b) => (b.stars || 0) - (a.stars || 0) || (b.coins || 0) - (a.coins || 0));
+      let rows = Object.values(data).sort((a, b) => num(b.stars) - num(a.stars) || num(b.coins) - num(a.coins));
       if (lbFilter === 'friends') {
         rows = rows.filter(p => isFriendName(p.name));
       }
@@ -737,8 +761,8 @@ window.QUEST_FIREBASE_CONFIG = {
       el.innerHTML = rows.map((p, i) => {
         const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
         return `<div class="player-item">
-          <span>${medal} <strong>${p.name || 'Player'}</strong></span>
-          <span style="font-size:0.82rem;">⭐ ${p.stars || 0} • 🪙 ${p.coins || 0} • 👾 ${p.bosses || 0}</span>
+          <span>${medal} <strong>${esc(p.name || 'Player')}</strong></span>
+          <span style="font-size:0.82rem;">⭐ ${num(p.stars)} • 🪙 ${num(p.coins)} • 👾 ${num(p.bosses)}</span>
         </div>`;
       }).join('');
     } catch (e) {
@@ -763,15 +787,15 @@ window.QUEST_FIREBASE_CONFIG = {
     } catch (e) {}
 
     el.innerHTML = list.map((fname, idx) => {
-      const match = boardRows.find(p => (p.name || '').trim().toLowerCase() === fname.trim().toLowerCase());
+      const match = boardRows.find(p => String(p.name || '').trim().toLowerCase() === String(fname || '').trim().toLowerCase());
       const stats = match
-        ? `⭐ ${match.stars || 0} • 🪙 ${match.coins || 0} • 👾 ${match.bosses || 0}`
+        ? `⭐ ${num(match.stars)} • 🪙 ${num(match.coins)} • 👾 ${num(match.bosses)}`
         : 'Not played yet';
       return `<div class="player-item">
-        <div><strong>👤 ${fname}</strong><div class="muted" style="font-size:0.78rem; margin:2px 0 0;">${stats}</div></div>
+        <div><strong>👤 ${esc(fname)}</strong><div class="muted" style="font-size:0.78rem; margin:2px 0 0;">${stats}</div></div>
         <div class="row" style="gap:6px;">
-          <button class="icon-btn" data-invcoop="${fname}" type="button" title="Invite to Co-op">🤝</button>
-          <button class="icon-btn" data-invvs="${fname}" type="button" title="Invite to Versus">⚔️</button>
+          <button class="icon-btn" data-invcoop="${esc(fname)}" type="button" title="Invite to Co-op">🤝</button>
+          <button class="icon-btn" data-invvs="${esc(fname)}" type="button" title="Invite to Versus">⚔️</button>
           <button class="icon-btn" data-rmfriend="${idx}" type="button" title="Remove">✕</button>
         </div>
       </div>`;
@@ -946,7 +970,7 @@ window.QUEST_FIREBASE_CONFIG = {
     const el = document.getElementById('puShopList');
     if (!el) return;
     el.innerHTML = POWERUP_DEFS.map(p => {
-      const owned = saveData.powerups[p.id] || 0;
+      const owned = num(saveData.powerups[p.id]);
       return `<div class="player-item">
         <div>
           <div>${p.icon} <strong>${p.name}</strong> <span class="pill" style="font-size:0.74rem; margin-left:4px;">Owned: ${owned}</span></div>
@@ -1409,7 +1433,7 @@ window.QUEST_FIREBASE_CONFIG = {
 
   function getRequiredOnlineName() {
     const input = document.getElementById('onlineName');
-    const nick = (input.value || '').trim().slice(0, 14);
+    const nick = cleanName(input.value);
     if (!nick) {
       input.style.borderColor = '#ef4444';
       input.focus();
@@ -1461,7 +1485,7 @@ ${url}`);
     if (!fKey) return false;
     try {
       const db = await ensureFirebase();
-      const fromName = saveData.profileName || saveData.nickname || document.getElementById('onlineName').value.trim() || 'A friend';
+      const fromName = cleanName(saveData.profileName || saveData.nickname || document.getElementById('onlineName').value) || 'A friend';
       await db.ref('invites/' + fKey).push({
         from: fromName,
         roomCode: roomCodeVal,
@@ -1565,11 +1589,11 @@ ${url}`);
 
       const players = data.players ? Object.values(data.players) : [];
       list.innerHTML = players.map(p =>
-        `<div class="player-item"><span>${p.host?'👑 ':''}${p.name}</span><span>${p.ready?'✅ Ready':'⏳ Waiting'}</span></div>`
+        `<div class="player-item"><span>${p.host?'👑 ':''}${esc(p.name || 'Player')}</span><span>${p.ready?'✅ Ready':'⏳ Waiting'}</span></div>`
       ).join('');
 
-      const teamQuiz = players.reduce((s, p) => s + (p.score || 0), 0);
-      const teamArcade = players.reduce((s, p) => s + (p.arcade || 0), 0);
+      const teamQuiz = players.reduce((s, p) => s + num(p.score), 0);
+      const teamArcade = players.reduce((s, p) => s + num(p.arcade), 0);
       const teamGoal = Math.max(10, players.length * 7);
 
       const coopBar = document.getElementById('coopQuizBar');
@@ -1577,7 +1601,7 @@ ${url}`);
         coopBar.style.display = (isCoop && roomRef) ? 'block' : 'none';
         document.getElementById('coopTeamScore').textContent = teamQuiz;
         document.getElementById('coopTeamGoal').textContent = teamGoal;
-        const doneCount = players.filter(p => (p.progress || 0) >= 10).length;
+        const doneCount = players.filter(p => num(p.progress) >= 10).length;
         document.getElementById('coopTeammatesStatus').textContent = `${players.length} players • ${doneCount}/${players.length} finished`;
       }
 
@@ -1595,12 +1619,12 @@ ${url}`);
         if (isCoop) {
           const arcadeGoal = Math.max(40, players.length * 35);
           liveLabel.innerHTML = `🤝 Team Total: <span style="color:#facc15;">${teamArcade}</span> / ${arcadeGoal} ${teamArcade >= arcadeGoal ? '🏆' : ''}`;
-          livePlayers.textContent = players.map(p => `${p.name}: ${p.arcade || 0}`).join(' • ');
+          livePlayers.textContent = players.map(p => `${p.name || 'Player'}: ${num(p.arcade)}`).join(' • ');
         } else {
-          const sortedArc = players.slice().sort((a, b) => (b.arcade || 0) - (a.arcade || 0));
+          const sortedArc = players.slice().sort((a, b) => num(b.arcade) - num(a.arcade));
           const leader = sortedArc[0];
-          liveLabel.innerHTML = `⚔️ Leader: <span style="color:#facc15;">${leader ? leader.name : '-'} (${leader ? (leader.arcade || 0) : 0})</span>`;
-          livePlayers.textContent = sortedArc.map((p, i) => `#${i + 1} ${p.name}: ${p.arcade || 0}`).join(' • ');
+          liveLabel.innerHTML = `⚔️ Leader: <span style="color:#facc15;">${leader ? esc(leader.name || 'Player') : '-'} (${leader ? num(leader.arcade) : 0})</span>`;
+          livePlayers.textContent = sortedArc.map((p, i) => `#${i + 1} ${p.name || 'Player'}: ${num(p.arcade)}`).join(' • ');
         }
       }
 
@@ -1612,12 +1636,12 @@ ${url}`);
             <span>🤝 <strong>TEAM TOTAL</strong> ${hitGoal ? '🏆 GOAL HIT!' : ''}</span>
             <span>Quiz: ${teamQuiz}/${teamGoal} • Arcade: ${teamArcade}</span>
           </div>` + players.map(p =>
-            `<div class="player-item"><span>${p.name} (${p.progress||0}/10)</span><span>+${p.score||0} Quiz • +${p.arcade||0} Arcade</span></div>`
+            `<div class="player-item"><span>${esc(p.name || 'Player')} (${num(p.progress)}/10)</span><span>+${num(p.score)} Quiz • +${num(p.arcade)} Arcade</span></div>`
           ).join('');
         } else {
-          const sorted = players.slice().sort((a,b) => (b.score||0) - (a.score||0));
+          const sorted = players.slice().sort((a,b) => num(b.score) - num(a.score));
           lb.innerHTML = sorted.map((p, i) =>
-            `<div class="player-item"><span>#${i+1} ${p.name} (${p.progress||0}/10)</span><span>Quiz: ${p.score||0} • Arcade: ${p.arcade||0}</span></div>`
+            `<div class="player-item"><span>#${i+1} ${esc(p.name || 'Player')} (${num(p.progress)}/10)</span><span>Quiz: ${num(p.score)} • Arcade: ${num(p.arcade)}</span></div>`
           ).join('');
         }
       }
@@ -1712,7 +1736,7 @@ ${url}`);
 
     const fb = document.getElementById('quizFeedback');
     fb.style.display = 'block';
-    fb.innerHTML = `<strong>${ok ? `✅ Awesome! +${activeDoubleCoins ? 20 : 10}🪙` : '❌ Not quite!'}</strong><br>${q.f || ''}`;
+    fb.innerHTML = `<strong>${ok ? `✅ Awesome! +${activeDoubleCoins ? 20 : 10}🪙` : '❌ Not quite!'}</strong><br>${esc(q.f || '')}`;
     activeDoubleCoins = false;
     updateQuizPowerupButtons();
     document.getElementById('quizScore').textContent = quizScore;
@@ -1795,7 +1819,7 @@ ${url}`);
     GAMES.forEach(g => {
       const unlocked = getUnlocked(g.id);
       if (!selectedLvl[g.id]) selectedLvl[g.id] = 1;
-      const hs = (saveData.highScores && saveData.highScores[g.id]) || 0;
+      const hs = num(saveData.highScores && saveData.highScores[g.id]);
       const card = document.createElement('div');
       card.className = 'game-card';
       card.innerHTML = `
@@ -2161,7 +2185,7 @@ ${url}`);
     document.getElementById('btnUpdateLobbyName').onclick = () => {
       if (!roomRef) return;
       const input = document.getElementById('lobbyNameInput');
-      const nick = (input.value || '').trim().slice(0, 14);
+      const nick = cleanName(input.value);
       if (!nick) return showToast('Please type a name!');
       saveData.nickname = nick;
       persistSave();
@@ -2206,10 +2230,10 @@ ${url}`);
     document.getElementById('btnRefreshFriends').onclick = renderFriendsModal;
     document.getElementById('btnAddFriend').onclick = () => {
       const inp = document.getElementById('addFriendInput');
-      const name = (inp.value || '').trim().slice(0, 14);
+      const name = cleanName(inp.value);
       if (!name) return showToast('Type a friend\'s name first!');
       if (!saveData.friends) saveData.friends = [];
-      if (saveData.friends.some(f => f.toLowerCase() === name.toLowerCase())) {
+      if (saveData.friends.some(f => String(f || '').toLowerCase() === name.toLowerCase())) {
         return showToast(name + ' is already on your list!');
       }
       saveData.friends.push(name);
@@ -2314,7 +2338,7 @@ ${url}`);
           try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (e) {}
           updateHeader();
           db.ref('leaderboard/' + key).update({
-            name: saveData.profileName || saveData.nickname || 'Player',
+            name: cleanName(saveData.profileName || saveData.nickname) || 'Player',
             stars: saveData.stars || 0,
             coins: saveData.coins || 0,
             bosses: saveData.bossesDefeated || 0,
@@ -2336,7 +2360,7 @@ ${url}`);
     };
     document.getElementById('btnCloseSaveModal').onclick = () => document.getElementById('saveModal').classList.remove('active');
     document.getElementById('btnLinkProfile').onclick = async () => {
-      const name = (document.getElementById('profileNameInput').value || '').trim().slice(0, 14);
+      const name = cleanName(document.getElementById('profileNameInput').value);
       const pin = (document.getElementById('profilePinInput').value || '').trim().replace(/[^0-9]/g, '');
       if (!name) return showToast('Enter a player name!');
       if (pin.length !== 4) return showToast('Enter a 4-digit PIN!');
@@ -2355,7 +2379,7 @@ ${url}`);
     document.getElementById('btnLobbySendInvite').onclick = async () => {
       if (!roomCode) return;
       const inp = document.getElementById('lobbyInviteName');
-      const target = (inp.value || '').trim().slice(0, 14);
+      const target = cleanName(inp.value);
       if (!target) return showToast('Enter a friend\'s name first!');
       const ok = await sendInAppInvite(target, roomCode, activeRoomStyle);
       if (ok) {
@@ -2388,7 +2412,7 @@ ${url}`);
           pendingInvite = { inv, ref: snap.ref };
           const modeLabel = inv.mode === 'coop' ? '🤝 Team Co-op' : '⚔️ Versus';
           document.getElementById('incomingInviteText').innerHTML =
-            `<strong>${inv.from || 'A friend'}</strong> invited you to a <strong>${modeLabel}</strong> game!<br>Room Code: <span style="color:#facc15; font-weight:900; letter-spacing:2px;">${inv.roomCode}</span>`;
+            `<strong>${esc(inv.from || 'A friend')}</strong> invited you to a <strong>${modeLabel}</strong> game!<br>Room Code: <span style="color:#facc15; font-weight:900; letter-spacing:2px;">${esc(inv.roomCode)}</span>`;
           document.getElementById('incomingInviteModal').classList.add('active');
           beep(740, 0.14, 'triangle');
         });
