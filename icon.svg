@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Quest and Play">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0ea5e9"/>
+      <stop offset="0.55" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f8fafc"/>
+      <stop offset="1" stop-color="#bae6fd"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <circle cx="104" cy="96" r="10" fill="#fde68a"/>
+  <circle cx="416" cy="82" r="7" fill="#ffffff" opacity="0.9"/>
+  <circle cx="448" cy="408" r="9" fill="#fde68a"/>
+  <circle cx="72" cy="392" r="6" fill="#ffffff" opacity="0.85"/>
+  <!-- Shield kept inside maskable safe zone -->
+  <path d="M256 84 L386 132 V256 C386 348 332 410 256 444 C180 410 126 348 126 256 V132 Z"
+        fill="url(#shield)" stroke="#0f172a" stroke-opacity="0.18" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M256 112 L358 150 V256 C358 330 316 382 256 412 C196 382 154 330 154 256 V150 Z"
+        fill="#1e3a8a"/>
+  <!-- Gold star -->
+  <path d="M256 158 L282 224 L352 227 L297 270 L316 338 L256 299 L196 338 L215 270 L160 227 L230 224 Z"
+        fill="#facc15" stroke="#f59e0b" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Gamepad hint -->
+  <rect x="196" y="348" width="120" height="42" rx="21" fill="#38bdf8"/>
+  <path d="M226 359 v20 M216 369 h20" stroke="#082f49" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="282" cy="363" r="7" fill="#ef4444"/>
+  <circle cx="300" cy="378" r="7" fill="#22c55e"/>
+</svg>

@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#0f172a" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Quest &amp; Play" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icon.svg" />
 <title>Quest &amp; Play! - Trivia &amp; Arcade</title>
 <style>
   :root {
@@ -244,6 +252,34 @@
     .game-bottom-bar { margin-top: 4px; }
     #screenGame .btn { padding: 7px 12px; }
   }
+
+  /* Build P5: accessibility + install polish. Pinch-zoom allowed
+     again (viewport no longer blocks it); game screen keeps
+     touch-action:none so zoom never fights the D-pad. */
+  :root { --muted: #a9bcd3; }
+  .icon-btn, .chip, .lvl-btn { min-height: 44px; }
+  .icon-btn { padding: 8px 12px; }
+  .chip { padding: 10px 14px; }
+  .lvl-btn { padding: 10px 4px; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+    outline: 3px solid var(--gold); outline-offset: 2px;
+  }
+  .game-hint { color: #e0f2fe; background: rgba(2,6,23,0.88); }
+  #screenGame .pill { color: #f1f5f9; }
+  #installBanner {
+    display: none; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: linear-gradient(135deg, rgba(14,165,233,0.22), rgba(168,85,247,0.22));
+    border: 1px solid rgba(56,189,248,0.5); border-radius: var(--radius);
+    padding: 12px 14px; margin-bottom: 16px; font-weight: 700;
+  }
+  #installBanner.active { display: flex; }
+  #installBanner .install-text { flex: 1 1 200px; }
+  #btnDismissInstall { min-width: 44px; min-height: 44px; }
+  @media (prefers-reduced-motion: reduce) {
+    .screen { animation: none; }
+    * { transition: none !important; }
+    .btn:active, .icon-btn:active { transform: none; }
+  }
 </style>
 </head>
 <body>
@@ -261,11 +297,16 @@
     <button class="icon-btn" id="btnPowerups" type="button">⚡ Power-Ups</button>
     <button class="icon-btn" id="btnAchievements" type="button">🏅 Badges</button>
     <button class="icon-btn" id="btnSaveModal" type="button" title="Auto-saving enabled">☁️ Saved</button>
-    <button class="icon-btn" id="btnSound" type="button">🔊</button>
+    <button class="icon-btn" id="btnSound" type="button" aria-label="Toggle sound">🔊</button>
   </div>
 </header>
 
 <main>
+  <div id="installBanner" role="region" aria-label="Install Quest and Play">
+    <span class="install-text">📲 Install Quest &amp; Play on this device for a home-screen icon and offline solo play!</span>
+    <button class="btn good" id="btnInstallApp" type="button">📲 Install Quest &amp; Play</button>
+    <button class="icon-btn" id="btnDismissInstall" type="button" aria-label="Dismiss install suggestion">✕</button>
+  </div>
   <!-- HOME SCREEN -->
   <section id="screenHome" class="screen active">
     <div class="card">
@@ -459,12 +500,12 @@
       </div>
       <div class="row game-bottom-bar">
         <button class="btn secondary" id="btnExitGame" type="button">⬅️ Back</button>
-        <button class="btn secondary" id="btnControlsSide" type="button">⇄ Controls: Right</button>
+        <button class="btn secondary" id="btnControlsSide" type="button" aria-label="Switch controls to the other side">⇄ Controls: Right</button>
         <button class="btn good" id="btnReplayGame" type="button" style="display:none;">Play Again ↻</button>
       </div>
     </div>
   </section>
-  <div class="muted" style="text-align:center; font-size:0.75rem; padding:10px 0 18px;">Build P4.3 · 26 Dec</div>
+  <div class="muted" style="text-align:center; font-size:0.75rem; padding:10px 0 18px;">Build P5 · 26 Dec</div>
 </main>
 
 <!-- AUTO CLOUD PROFILE MODAL -->
@@ -1200,9 +1241,9 @@ window.QUEST_FIREBASE_CONFIG = {
       return `<div class="player-item">
         <div><strong>👤 ${esc(friendName(f) || 'Friend')}</strong><div class="muted" style="font-size:0.78rem; margin:2px 0 0;">${stats}<br>${codeLine}</div></div>
         <div class="row" style="gap:6px;">
-          <button class="icon-btn" data-invcoop="${idx}" type="button" title="Invite to Co-op${invTitle}">${friendCode(f) ? '🤝' : '🔑'}</button>
-          <button class="icon-btn" data-invvs="${idx}" type="button" title="Invite to Versus${invTitle}">${friendCode(f) ? '⚔️' : '🔑'}</button>
-          <button class="icon-btn" data-rmfriend="${idx}" type="button" title="Remove">✕</button>
+          <button class="icon-btn" data-invcoop="${idx}" type="button" title="Invite to Co-op${invTitle}" aria-label="Invite to Co-op">${friendCode(f) ? '🤝' : '🔑'}</button>
+          <button class="icon-btn" data-invvs="${idx}" type="button" title="Invite to Versus${invTitle}" aria-label="Invite to Versus">${friendCode(f) ? '⚔️' : '🔑'}</button>
+          <button class="icon-btn" data-rmfriend="${idx}" type="button" title="Remove" aria-label="Remove friend">✕</button>
         </div>
       </div>`;
     }).join('');
@@ -3265,6 +3306,95 @@ ${url}`);
       }
     } catch (e) {}
 
+
+
+    // ===== Build P5: installable app + accessibility =====
+    // Install prompt: only shown when the browser offers it, the app
+    // is not already installed, and it hasn't been dismissed before.
+    // On tablets where installs are blocked by parental controls the
+    // event simply never fires and the browser version is unaffected.
+    let deferredInstallPrompt = null;
+    const installBanner = document.getElementById('installBanner');
+    function isStandaloneApp() {
+      try {
+        return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+          window.navigator.standalone === true;
+      } catch (e) { return false; }
+    }
+    function refreshInstallBanner() {
+      if (!installBanner) return;
+      let dismissed = false;
+      try { dismissed = localStorage.getItem('questPlayInstallDismissed') === '1'; } catch (e) {}
+      const show = !!deferredInstallPrompt && !dismissed && !isStandaloneApp();
+      installBanner.classList.toggle('active', show);
+    }
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      refreshInstallBanner();
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      refreshInstallBanner();
+    });
+    const btnInstallApp = document.getElementById('btnInstallApp');
+    if (btnInstallApp) btnInstallApp.onclick = async () => {
+      if (!deferredInstallPrompt) return;
+      const promptEvent = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      refreshInstallBanner();
+      try {
+        await promptEvent.prompt();
+        if (promptEvent.userChoice) await promptEvent.userChoice;
+      } catch (e) {}
+    };
+    const btnDismissInstall = document.getElementById('btnDismissInstall');
+    if (btnDismissInstall) btnDismissInstall.onclick = () => {
+      try { localStorage.setItem('questPlayInstallDismissed', '1'); } catch (e) {}
+      refreshInstallBanner();
+    };
+    refreshInstallBanner();
+
+    // Service worker: offline shell, network-first HTML (see sw.js).
+    // Guarded so file://, old browsers and test harnesses skip it.
+    try {
+      if ('serviceWorker' in navigator &&
+          (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      }
+    } catch (e) {}
+
+    // Modal focus-lite: label dialogs, focus first control on open,
+    // Escape closes the topmost open modal (spend/invite included —
+    // closing spend modal via Escape counts as "Not yet").
+    try {
+      document.querySelectorAll('.modal-backdrop').forEach(m => {
+        m.setAttribute('role', 'dialog');
+        m.setAttribute('aria-modal', 'true');
+      });
+    } catch (e) {}
+    if (typeof MutationObserver !== 'undefined') {
+      const modalObserver = new MutationObserver(mutations => {
+        mutations.forEach(mu => {
+          const m = mu.target;
+          if (m.classList && m.classList.contains('active')) {
+            const first = m.querySelector('input, button:not([disabled])');
+            if (first && first.focus) { try { first.focus(); } catch (e) {} }
+          }
+        });
+      });
+      document.querySelectorAll('.modal-backdrop').forEach(m => {
+        modalObserver.observe(m, { attributes: true, attributeFilter: ['class'] });
+      });
+    }
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      const open = Array.from(document.querySelectorAll('.modal-backdrop.active'));
+      if (!open.length) return;
+      const top = open[open.length - 1];
+      if (top.id === 'spendModal') { resolveSpend(false); return; }
+      top.classList.remove('active');
+    });
 
   });
 })();
