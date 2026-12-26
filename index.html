@@ -150,6 +150,56 @@
     padding: 10px 16px; border-radius: 999px; font-weight: 700; font-size: 0.9rem;
     z-index: 200; display: none; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
   }
+
+  /* Build P4.1: keep the whole game on one phone screen, no scrolling.
+     Compact header + 100dvh flex column; canvas scales into the
+     remaining stage space preserving its 4:3 shape. */
+  body.playing, body.quizzing { min-height: 100vh; min-height: 100dvh; }
+  body.playing header, body.quizzing header { padding: 6px 10px; flex-wrap: nowrap; }
+  body.playing .brand, body.quizzing .brand { font-size: 1rem; white-space: nowrap; }
+  body.playing header .icon-btn, body.quizzing header .icon-btn { display: none; }
+  body.playing header #btnSound, body.quizzing header #btnSound { display: inline-block; padding: 4px 8px; }
+  body.playing .stats, body.quizzing .stats { flex-wrap: nowrap; gap: 6px; }
+  body.playing .stats .pill, body.quizzing .stats .pill { padding: 3px 8px; font-size: 0.8rem; white-space: nowrap; }
+  body.playing .stats .pill:nth-child(3), body.quizzing .stats .pill:nth-child(3) { display: none; }
+  body.playing { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+  body.playing header { flex: 0 0 auto; }
+  body.playing main { flex: 1 1 auto; min-height: 0; width: 100%; padding: 8px; display: flex; flex-direction: column; justify-content: center; }
+  body.playing main > .muted { display: none; }
+  #screenGame.active { display: flex; flex: 1 1 auto; min-height: 0; }
+  #screenGame .card { flex: 1 1 auto; min-height: 0; max-height: 920px; margin: 0; padding: 10px 12px; display: flex; flex-direction: column; }
+  #screenGame .card > .row { flex: 0 0 auto; }
+  #screenGame h3 { font-size: 1.05rem; }
+  #screenGame .pill { padding: 3px 8px; font-size: 0.8rem; white-space: nowrap; }
+  #liveArcadeBanner { padding: 6px 10px !important; margin-bottom: 6px !important; flex: 0 0 auto; }
+  .game-hint { flex: 0 0 auto; font-size: 0.85rem; margin: 0 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .game-stage { flex: 1 1 auto; min-height: 0; position: relative; }
+  .game-stage canvas#gameCanvas { position: absolute; inset: 0; margin: auto; width: auto; height: auto; max-width: 100%; max-height: 100%; }
+  .touch-controls { flex: 0 0 auto; gap: 8px; margin-top: 8px; }
+  .touch-btn { height: 58px; }
+  #screenGame .btn { padding: 10px 16px; }
+  body.quizzing main { padding: 10px; }
+  #screenQuiz .card { padding: 14px; margin-bottom: 0; }
+  #screenQuiz .progress-wrap { margin: 8px 0 10px; }
+  #screenQuiz .options { gap: 8px; margin-top: 10px; }
+  #screenQuiz .opt-btn { padding: 12px; }
+  .modal { max-height: 90vh; max-height: 92dvh; }
+  @media (max-width: 540px) {
+    #screenGame .card > .row:first-child { flex-wrap: nowrap; }
+    #screenGame .card > .row:first-child .row { flex-wrap: nowrap; gap: 6px; }
+    #screenGame .card > .row:first-child .pill:nth-child(2) { display: none; }
+    #activeGameTitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  @media (orientation: landscape) and (max-height: 540px) {
+    #screenGame .card { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto; column-gap: 12px; }
+    #screenGame .card > .row:first-child { grid-column: 1 / -1; }
+    #liveArcadeBanner { grid-column: 1 / -1; }
+    .game-hint { display: none; }
+    .game-stage { grid-column: 1; min-height: 0; }
+    .touch-controls { grid-column: 2; align-self: center; margin-top: 0; grid-template-columns: repeat(3, 64px); }
+    .touch-btn { width: 64px; height: 56px; }
+    #screenGame .card > .row:last-child { grid-column: 1 / -1; }
+  }
 </style>
 </head>
 <body>
@@ -335,7 +385,7 @@
   <!-- GAME PLAY SCREEN -->
   <section id="screenGame" class="screen">
     <div class="card">
-      <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+      <div class="row" style="justify-content:space-between; margin-bottom:6px;">
         <h3 id="activeGameTitle" style="margin:0;">Game</h3>
         <div class="row">
           <span class="pill" id="activeGameModePill" style="display:none;">🤝 Co-op</span>
@@ -351,7 +401,7 @@
         </div>
       </div>
       <p class="game-hint" id="gameHint"></p>
-      <canvas id="gameCanvas" width="640" height="480"></canvas>
+      <div class="game-stage"><canvas id="gameCanvas" width="640" height="480"></canvas></div>
       <div class="touch-controls" id="touchControls">
         <button class="touch-btn" id="tcUp" type="button" aria-label="Move up">▲</button>
         <button class="touch-btn" id="tcLeft" type="button" aria-label="Move left">◀</button>
@@ -359,13 +409,13 @@
         <button class="touch-btn" id="tcRight" type="button" aria-label="Move right">▶</button>
         <button class="touch-btn" id="tcDown" type="button" aria-label="Move down">▼</button>
       </div>
-      <div class="row" style="justify-content:center; margin-top:14px;">
+      <div class="row" style="justify-content:center; margin-top:10px;">
         <button class="btn secondary" id="btnExitGame" type="button">⬅️ Back to Arcade</button>
         <button class="btn good" id="btnReplayGame" type="button" style="display:none;">Play Again ↻</button>
       </div>
     </div>
   </section>
-  <div class="muted" style="text-align:center; font-size:0.75rem; padding:10px 0 18px;">Build P4 · 26 Dec</div>
+  <div class="muted" style="text-align:center; font-size:0.75rem; padding:10px 0 18px;">Build P4.1 · 26 Dec</div>
 </main>
 
 <!-- AUTO CLOUD PROFILE MODAL -->
@@ -1707,6 +1757,9 @@ window.QUEST_FIREBASE_CONFIG = {
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     const el = document.getElementById(id);
     if (el) el.classList.add('active');
+    // P4.1: compact header + one-screen layout while playing/quizzing.
+    document.body.classList.toggle('playing', id === 'screenGame');
+    document.body.classList.toggle('quizzing', id === 'screenQuiz');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
