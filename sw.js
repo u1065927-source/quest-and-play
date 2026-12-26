@@ -1,10 +1,10 @@
-/* Quest & Play service worker — Build P5 · 26 Dec
+/* Quest & Play service worker — Build P6 · 26 Dec
    Offline shell only. HTML is network-first so new builds arrive
    promptly; Firebase/API traffic is never cached. Bump CACHE_VERSION
    (and the footer build marker) with every deploy. */
 'use strict';
 
-var CACHE_VERSION = 'quest-play-p5-26dec';
+var CACHE_VERSION = 'quest-play-p6-26dec';
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var SHELL_URLS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 

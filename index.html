@@ -355,7 +355,7 @@
       <div class="chip-grid" id="qModeChips">
         <button class="chip active" data-qmode="mix" type="button">♾️ Infinite Mix (Trivia + Endless)</button>
         <button class="chip" data-qmode="procedural" type="button">🧠 Endless Brain Boost</button>
-        <button class="chip" data-qmode="classic" type="button">📚 Classic 100 Trivia</button>
+        <button class="chip" data-qmode="classic" type="button">📚 Classic Trivia</button>
       </div>
 
       <h3>Topic</h3>
@@ -505,7 +505,7 @@
       </div>
     </div>
   </section>
-  <div class="muted" style="text-align:center; font-size:0.75rem; padding:10px 0 18px;">Build P5 · 26 Dec</div>
+  <div class="muted" style="text-align:center; font-size:0.75rem; padding:10px 0 18px;">Build P6 · 26 Dec</div>
 </main>
 
 <!-- AUTO CLOUD PROFILE MODAL -->
@@ -680,6 +680,63 @@ window.QUEST_FIREBASE_CONFIG = {
     return Array.from(cleaned).slice(0, 14).join('').trim();
   }
 
+
+  // Build P6: profanity filter for player names. Names are checked at
+  // every save point and masked at render if they arrive from the
+  // database (pre-filter or other-device names). Rejected names are
+  // never stored or logged.
+  const NAME_BLOCK_EXACT = ('fuck fucker fucking fucked fuk fck shit shitty shithead bitch biatch bastard ' +
+    'wanker wank tosser bollocks arse arsehole asshole dickhead prick cock pussy cunt twat slut whore slag ' +
+    'knobhead bellend motherfucker faggot nigger nigga retard spastic paedo pedo rapist porn sexy sex ' +
+    'boobs tits penis vagina cum jizz shag bugger piss pissed bastards bitches').split(' ');
+  const NAME_BLOCK_PART = ('fuck motherfuck shit bitch cunt bastard wanker bollock arsehole asshole dickhead ' +
+    'pussy whore slut faggot nigger nigga paedo rapist porn knobhead bellend twat prick fck').split(' ');
+  // Innocent words/names that merely contain a blocked substring
+  // (Scunthorpe problem) are removed before the substring scan.
+  const NAME_ALLOW_PART = ('scunthorpe cassie cassandra essex sussex middlesex peacock hancock woodcock ' +
+    'shiitake shihtzu dickens arsenal shaggy parse class glass grass pass assassin bass').split(' ');
+  function squashName(v) {
+    let t = String(v == null ? '' : v).toLowerCase();
+    try { t = t.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''); } catch (e) {}
+    t = t.replace(/0/g,'o').replace(/1/g,'i').replace(/3/g,'e').replace(/4/g,'a')
+         .replace(/5/g,'s').replace(/7/g,'t').replace(/@/g,'a').replace(/\$/g,'s').replace(/!/g,'i');
+    return t.replace(/[^a-z]/g, '');
+  }
+  function collapseRepeats(t) { return t.replace(/(.)\1+/g, '$1'); }
+  function isProfaneName(v) {
+    const raw = String(v == null ? '' : v);
+    if (!raw.trim()) return false;
+    const squashed = squashName(raw);
+    if (!squashed) return false;
+    const collapsed = collapseRepeats(squashed);
+    // Whole-name / whole-word exact matches (so real names like Dick,
+    // Willie, Randy and Fanny pass, but the words themselves do not).
+    const words = raw.toLowerCase().split(/[^a-z0-9@$!]+/).filter(Boolean).map(squashName);
+    for (const w of words) {
+      if (NAME_BLOCK_EXACT.includes(w) || NAME_BLOCK_EXACT.includes(collapseRepeats(w))) return true;
+    }
+    if (NAME_BLOCK_EXACT.includes(squashed) || NAME_BLOCK_EXACT.includes(collapsed)) return true;
+    // Substring scan for strong terms, allowlisted innocent words removed.
+    let scan = squashed, scanC = collapsed;
+    for (const ok of NAME_ALLOW_PART) {
+      scan = scan.split(ok).join('');
+      scanC = scanC.split(collapseRepeats(ok)).join('');
+    }
+    for (const bad of NAME_BLOCK_PART) {
+      if (scan.includes(bad) || scanC.includes(collapseRepeats(bad))) return true;
+    }
+    return false;
+  }
+  const NAME_REJECT_MSG = "That name isn't allowed — try another one! \u{1F308}";
+  // Display defence: a profane name from the database renders as a
+  // neutral label, never raw. Escaping (Phase 1) still applied by callers.
+  function safeDisplayName(v, fallback) {
+    const n = cleanName(v);
+    const fb = fallback === undefined ? 'Player' : fallback;
+    if (!n) return fb;
+    return isProfaneName(n) ? fb : n;
+  }
+
   const DEFAULT_SAVE = {
     version: 2,
     deviceId: 'd_' + Math.random().toString(36).slice(2, 10),
@@ -751,7 +808,7 @@ window.QUEST_FIREBASE_CONFIG = {
     return n.length === 8 ? n.slice(0, 4) + '-' + n.slice(4) : n;
   }
   function displayName() {
-    return cleanName(saveData.profileName || saveData.nickname) || '';
+    return safeDisplayName(saveData.profileName || saveData.nickname, '');
   }
   function normalizedNameKey(name) {
     return String(name || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -801,7 +858,7 @@ window.QUEST_FIREBASE_CONFIG = {
   }
 
   // Friends are {name, code, profileId}; pre-Phase-2 entries were name strings.
-  function friendName(f) { return typeof f === 'string' ? f : cleanName(f && f.name); }
+  function friendName(f) { return safeDisplayName(typeof f === 'string' ? f : (f && f.name), ''); }
   function friendCode(f) { return (f && typeof f === 'object') ? normalizeInviteCode(f.code) : ''; }
   function friendProfileId(f) { return (f && typeof f === 'object' && f.profileId) ? String(f.profileId) : ''; }
   function normalizeFriends() {
@@ -1168,7 +1225,7 @@ window.QUEST_FIREBASE_CONFIG = {
       el.innerHTML = rows.map((p, i) => {
         const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
         return `<div class="player-item">
-          <span>${medal} <strong>${esc(p.name || 'Player')}</strong></span>
+          <span>${medal} <strong>${esc(safeDisplayName(p.name, 'Player'))}</strong></span>
           <span style="font-size:0.82rem;">⭐ ${num(p.stars)} • 🪙 ${num(p.coins)} • 👾 ${num(p.bosses)}</span>
         </div>`;
       }).join('');
@@ -1185,7 +1242,7 @@ window.QUEST_FIREBASE_CONFIG = {
       const snap = await db.ref('friendCodes/' + c).once('value');
       if (!snap.exists()) return null;
       const v = snap.val() || {};
-      return { name: cleanName(v.name) || 'Player', code: c, profileId: v.profileId ? String(v.profileId) : '' };
+      return { name: safeDisplayName(v.name, 'Player'), code: c, profileId: v.profileId ? String(v.profileId) : '' };
     } catch (e) { return null; }
   }
 
@@ -1504,116 +1561,210 @@ window.QUEST_FIREBASE_CONFIG = {
   // 100 Handcrafted Kid-Friendly Trivia Questions
   const TRIVIA_BANK = [
     // Space & Science (17)
-    {c:"Space & Science",q:"Which planet is known as the Red Planet?",o:["Mars","Venus","Jupiter","Mercury"],a:0,f:"Mars looks red because of iron oxide (rust) in its soil."},
-    {c:"Space & Science",q:"What is the biggest planet in our Solar System?",o:["Jupiter","Saturn","Neptune","Earth"],a:0,f:"Jupiter is so big that over 1,300 Earths could fit inside it!"},
-    {c:"Space & Science",q:"What gas do plants breathe IN?",o:["Carbon dioxide","Oxygen","Helium","Neon"],a:0,f:"Plants take in carbon dioxide and release oxygen."},
-    {c:"Space & Science",q:"How many planets are in our Solar System?",o:["8","7","9","10"],a:0,f:"There are 8 planets; Pluto is classified as a dwarf planet."},
-    {c:"Space & Science",q:"What is the closest star to Earth?",o:["The Sun","Polaris","Sirius","Mars"],a:0,f:"The Sun is a medium-sized yellow dwarf star."},
-    {c:"Space & Science",q:"Which planet has the most famous rings?",o:["Saturn","Mars","Earth","Venus"],a:0,f:"Saturn's rings are made of ice and rock chunks."},
-    {c:"Space & Science",q:"What turns water from liquid into gas?",o:["Evaporation","Freezing","Melting","Gravity"],a:0,f:"Heat causes evaporation, turning water into vapour."},
-    {c:"Space & Science",q:"Which part of a plant makes food using sunlight?",o:["Leaves","Roots","Bark","Petals"],a:0,f:"Leaves use chlorophyll for photosynthesis."},
-    {c:"Space & Science",q:"What force pulls everything toward Earth?",o:["Gravity","Magnetism","Friction","Static"],a:0,f:"Gravity keeps us on the ground and the Moon in orbit."},
-    {c:"Space & Science",q:"What is the hottest planet in our Solar System?",o:["Venus","Mercury","Mars","Jupiter"],a:0,f:"Venus's thick atmosphere traps heat like a greenhouse."},
-    {c:"Space & Science",q:"Which blood cells help fight off germs?",o:["White blood cells","Red blood cells","Yellow cells","Bone cells"],a:0,f:"White blood cells are part of your immune system."},
-    {c:"Space & Science",q:"What is the chemical symbol for water?",o:["H2O","CO2","O2","NaCl"],a:0,f:"Two hydrogen atoms bonded to one oxygen atom."},
-    {c:"Space & Science",q:"How long does Earth take to orbit the Sun once?",o:["365 days","24 hours","30 days","100 days"],a:0,f:"One full orbit equals one year."},
-    {c:"Space & Science",q:"What do we call a baby star forming in space?",o:["Protostar","Asteroid","Comet","Pulsar"],a:0,f:"Stars are born inside giant clouds of dust called nebulae."},
-    {c:"Space & Science",q:"Which tool makes tiny things look bigger?",o:["Microscope","Telescope","Compass","Thermometer"],a:0,f:"Microscopes let scientists see cells and bacteria."},
-    {c:"Space & Science",q:"What protects Earth from harmful sun rays?",o:["Ozone layer","Clouds only","Moonlight","Tornadoes"],a:0,f:"The ozone layer sits high in the stratosphere."},
-    {c:"Space & Science",q:"What do bees collect from flowers to make honey?",o:["Nectar","Sand","Dew","Leaves"],a:0,f:"Bees turn flower nectar into honey inside the hive."},
+    {c:"Space & Science",d:2,q:"Which planet is known as the Red Planet?",o:["Mars","Venus","Jupiter","Mercury"],a:0,f:"Mars looks red because of iron oxide (rust) in its soil."},
+    {c:"Space & Science",d:2,q:"What is the biggest planet in our Solar System?",o:["Jupiter","Saturn","Neptune","Earth"],a:0,f:"Jupiter is so big that over 1,300 Earths could fit inside it!"},
+    {c:"Space & Science",d:3,q:"What gas do plants breathe IN?",o:["Carbon dioxide","Oxygen","Helium","Neon"],a:0,f:"Plants take in carbon dioxide and release oxygen."},
+    {c:"Space & Science",d:2,q:"How many planets are in our Solar System?",o:["8","7","9","10"],a:0,f:"There are 8 planets; Pluto is classified as a dwarf planet."},
+    {c:"Space & Science",d:2,q:"What is the closest star to Earth?",o:["The Sun","Polaris","Sirius","Mars"],a:0,f:"The Sun is a medium-sized yellow dwarf star."},
+    {c:"Space & Science",d:1,q:"Which planet has the most famous rings?",o:["Saturn","Mars","Earth","Venus"],a:0,f:"Saturn's rings are made of ice and rock chunks."},
+    {c:"Space & Science",d:3,q:"What turns water from liquid into gas?",o:["Evaporation","Freezing","Melting","Gravity"],a:0,f:"Heat causes evaporation, turning water into vapour."},
+    {c:"Space & Science",d:2,q:"Which part of a plant makes food using sunlight?",o:["Leaves","Roots","Bark","Petals"],a:0,f:"Leaves use chlorophyll for photosynthesis."},
+    {c:"Space & Science",d:2,q:"What force pulls everything toward Earth?",o:["Gravity","Magnetism","Friction","Static"],a:0,f:"Gravity keeps us on the ground and the Moon in orbit."},
+    {c:"Space & Science",d:3,q:"What is the hottest planet in our Solar System?",o:["Venus","Mercury","Mars","Jupiter"],a:0,f:"Venus's thick atmosphere traps heat like a greenhouse."},
+    {c:"Space & Science",d:4,q:"Which blood cells help fight off germs?",o:["White blood cells","Red blood cells","Yellow cells","Bone cells"],a:0,f:"White blood cells are part of your immune system."},
+    {c:"Space & Science",d:3,q:"What is the chemical symbol for water?",o:["H2O","CO2","O2","NaCl"],a:0,f:"Two hydrogen atoms bonded to one oxygen atom."},
+    {c:"Space & Science",d:3,q:"How long does Earth take to orbit the Sun once?",o:["365 days","24 hours","30 days","100 days"],a:0,f:"One full orbit equals one year."},
+    {c:"Space & Science",d:5,q:"What do we call a baby star forming in space?",o:["Protostar","Asteroid","Comet","Pulsar"],a:0,f:"Stars are born inside giant clouds of dust called nebulae."},
+    {c:"Space & Science",d:2,q:"Which tool makes tiny things look bigger?",o:["Microscope","Telescope","Compass","Thermometer"],a:0,f:"Microscopes let scientists see cells and bacteria."},
+    {c:"Space & Science",d:4,q:"What protects Earth from harmful sun rays?",o:["Ozone layer","Clouds only","Moonlight","Tornadoes"],a:0,f:"The ozone layer sits high in the stratosphere."},
+    {c:"Space & Science",d:1,q:"What do bees collect from flowers to make honey?",o:["Nectar","Sand","Dew","Leaves"],a:0,f:"Bees turn flower nectar into honey inside the hive."},
 
     // Animals & Nature (17)
-    {c:"Animals & Nature",q:"What is the fastest land animal?",o:["Cheetah","Lion","Horse","Greyhound"],a:0,f:"Cheetahs can sprint up to 70 mph in short bursts."},
-    {c:"Animals & Nature",q:"Which mammal is able to fly?",o:["Bat","Flying squirrel","Penguin","Ostrich"],a:0,f:"Bats are the only mammals capable of true sustained flight."},
-    {c:"Animals & Nature",q:"How many legs does a spider have?",o:["8","6","10","12"],a:0,f:"Spiders are arachnids, not insects."},
-    {c:"Animals & Nature",q:"What is the largest animal ever to live on Earth?",o:["Blue whale","T-Rex","Elephant","Megalodon"],a:0,f:"Blue whales can grow longer than 30 metres."},
-    {c:"Animals & Nature",q:"Which bird is famous for not being able to fly and loving ice?",o:["Penguin","Eagle","Parrot","Hawk"],a:0,f:"Penguins use their wings as flippers to swim fast."},
-    {c:"Animals & Nature",q:"What is a group of lions called?",o:["Pride","Pack","Herd","Flock"],a:0,f:"A pride usually has a few males and many females and cubs."},
-    {c:"Animals & Nature",q:"Which animal has a long neck to reach high tree leaves?",o:["Giraffe","Zebra","Rhino","Hippo"],a:0,f:"A giraffe's tongue can be nearly half a metre long."},
-    {c:"Animals & Nature",q:"What do you call animals that only eat plants?",o:["Herbivores","Carnivores","Omnivores","Predators"],a:0,f:"Herbivores include cows, rabbits, and elephants."},
-    {c:"Animals & Nature",q:"How many hearts does an octopus have?",o:["3","1","2","4"],a:0,f:"Two pump blood to the gills, one to the body."},
-    {c:"Animals & Nature",q:"Which insect transforms from a caterpillar?",o:["Butterfly","Ant","Beetle","Ladybird"],a:0,f:"This change is called metamorphosis."},
-    {c:"Animals & Nature",q:"Which shark is the largest living fish?",o:["Whale shark","Great white","Hammerhead","Tiger shark"],a:0,f:"Whale sharks are gentle filter-feeders."},
-    {c:"Animals & Nature",q:"What do camels store in their humps?",o:["Fat","Water","Sand","Bones"],a:0,f:"Fat gives them energy when food is scarce."},
-    {c:"Animals & Nature",q:"Which animal sleeps hanging upside down?",o:["Bat","Koala","Panda","Fox"],a:0,f:"Special tendons lock a bat's claws while it sleeps."},
-    {c:"Animals & Nature",q:"What colour is a polar bear's skin under its fur?",o:["Black","White","Pink","Yellow"],a:0,f:"Black skin helps absorb warmth from sunlight."},
-    {c:"Animals & Nature",q:"Which sea creature can regrow a lost arm?",o:["Starfish","Dolphin","Seal","Tuna"],a:0,f:"Some starfish can regrow an entire arm over months."},
-    {c:"Animals & Nature",q:"What is the tallest type of grass?",o:["Bamboo","Wheat","Corn","Reed"],a:0,f:"Some bamboo grows nearly a metre in a single day."},
-    {c:"Animals & Nature",q:"Which animal is known as the 'Ship of the Desert'?",o:["Camel","Horse","Llama","Donkey"],a:0,f:"Camels can go long periods without drinking."},
+    {c:"Animals & Nature",d:1,q:"What is the fastest land animal?",o:["Cheetah","Lion","Horse","Greyhound"],a:0,f:"Cheetahs can sprint up to 70 mph in short bursts."},
+    {c:"Animals & Nature",d:3,q:"Which mammal is able to fly?",o:["Bat","Flying squirrel","Penguin","Ostrich"],a:0,f:"Bats are the only mammals capable of true sustained flight."},
+    {c:"Animals & Nature",d:1,q:"How many legs does a spider have?",o:["8","6","10","12"],a:0,f:"Spiders are arachnids, not insects."},
+    {c:"Animals & Nature",d:2,q:"What is the largest animal ever to live on Earth?",o:["Blue whale","T-Rex","Elephant","Megalodon"],a:0,f:"Blue whales can grow longer than 30 metres."},
+    {c:"Animals & Nature",d:1,q:"Which bird is famous for not being able to fly and loving ice?",o:["Penguin","Eagle","Parrot","Hawk"],a:0,f:"Penguins use their wings as flippers to swim fast."},
+    {c:"Animals & Nature",d:3,q:"What is a group of lions called?",o:["Pride","Pack","Herd","Flock"],a:0,f:"A pride usually has a few males and many females and cubs."},
+    {c:"Animals & Nature",d:1,q:"Which animal has a long neck to reach high tree leaves?",o:["Giraffe","Zebra","Rhino","Hippo"],a:0,f:"A giraffe's tongue can be nearly half a metre long."},
+    {c:"Animals & Nature",d:3,q:"What do you call animals that only eat plants?",o:["Herbivores","Carnivores","Omnivores","Predators"],a:0,f:"Herbivores include cows, rabbits, and elephants."},
+    {c:"Animals & Nature",d:4,q:"How many hearts does an octopus have?",o:["3","1","2","4"],a:0,f:"Two pump blood to the gills, one to the body."},
+    {c:"Animals & Nature",d:1,q:"Which insect transforms from a caterpillar?",o:["Butterfly","Ant","Beetle","Ladybird"],a:0,f:"This change is called metamorphosis."},
+    {c:"Animals & Nature",d:4,q:"Which shark is the largest living fish?",o:["Whale shark","Great white","Hammerhead","Tiger shark"],a:0,f:"Whale sharks are gentle filter-feeders."},
+    {c:"Animals & Nature",d:3,q:"What do camels store in their humps?",o:["Fat","Water","Sand","Bones"],a:0,f:"Fat gives them energy when food is scarce."},
+    {c:"Animals & Nature",d:2,q:"Which animal sleeps hanging upside down?",o:["Bat","Koala","Panda","Fox"],a:0,f:"Special tendons lock a bat's claws while it sleeps."},
+    {c:"Animals & Nature",d:4,q:"What colour is a polar bear's skin under its fur?",o:["Black","White","Pink","Yellow"],a:0,f:"Black skin helps absorb warmth from sunlight."},
+    {c:"Animals & Nature",d:3,q:"Which sea creature can regrow a lost arm?",o:["Starfish","Dolphin","Seal","Tuna"],a:0,f:"Some starfish can regrow an entire arm over months."},
+    {c:"Animals & Nature",d:4,q:"What is the tallest type of grass?",o:["Bamboo","Wheat","Corn","Reed"],a:0,f:"Some bamboo grows nearly a metre in a single day."},
+    {c:"Animals & Nature",d:3,q:"Which animal is known as the 'Ship of the Desert'?",o:["Camel","Horse","Llama","Donkey"],a:0,f:"Camels can go long periods without drinking."},
 
     // Gaming & Tech (17)
-    {c:"Gaming & Tech",q:"What is the name of the green exploding mob in Minecraft?",o:["Creeper","Zombie","Enderman","Slime"],a:0,f:"Creepers were actually created by a coding accident!"},
-    {c:"Gaming & Tech",q:"Which red-hat plumber is Nintendo's mascot?",o:["Mario","Sonic","Link","Kirby"],a:0,f:"Mario first appeared in Donkey Kong in 1981."},
-    {c:"Gaming & Tech",q:"What does 'CPU' stand for in a computer?",o:["Central Processing Unit","Cool Power Utility","Computer Play Unit","Code Print User"],a:0,f:"The CPU is often called the brain of a computer."},
-    {c:"Gaming & Tech",q:"Which electric yellow Pokémon is Ash's partner?",o:["Pikachu","Charmander","Squirtle","Bulbasaur"],a:0,f:"Pikachu is #025 in the Pokédex."},
-    {c:"Gaming & Tech",q:"What language is commonly used to build web pages?",o:["HTML","Latin","Morse","Binary only"],a:0,f:"HTML gives web pages their structure."},
-    {c:"Gaming & Tech",q:"Which blue hedgehog runs at supersonic speed?",o:["Sonic","Tails","Knuckles","Crash"],a:0,f:"Sonic was created by Sega."},
-    {c:"Gaming & Tech",q:"In Minecraft, which tool do you need to mine diamond ore?",o:["Iron pickaxe","Wood pickaxe","Stone shovel","Gold axe"],a:0,f:"Wood, stone, and gold pickaxes break diamond ore without dropping it."},
-    {c:"Gaming & Tech",q:"What are the two digits used in binary code?",o:["0 and 1","1 and 2","A and B","5 and 9"],a:0,f:"Computers represent everything with 0s and 1s."},
-    {c:"Gaming & Tech",q:"Who is the hero wearing green in The Legend of Zelda?",o:["Link","Zelda","Ganon","Mario"],a:0,f:"Zelda is the princess; Link is the hero you play."},
-    {c:"Gaming & Tech",q:"What does Wi-Fi let devices do without cables?",o:["Connect to the internet","Charge batteries","Cool down","Print paper"],a:0,f:"Wi-Fi uses radio waves to send data."},
-    {c:"Gaming & Tech",q:"In Roblox, what is the virtual currency called?",o:["Robux","V-Bucks","Coins","Gems"],a:0,f:"Players use Robux for avatar items and game passes."},
-    {c:"Gaming & Tech",q:"Which game features building forts and a shrinking storm?",o:["Fortnite","Tetris","Pac-Man","Pong"],a:0,f:"Fortnite launched its Battle Royale mode in 2017."},
-    {c:"Gaming & Tech",q:"What is the name of the white dots Pac-Man eats?",o:["Pac-Dots","Stars","Berries","Coins"],a:0,f:"Power Pellets let Pac-Man chase the ghosts."},
-    {c:"Gaming & Tech",q:"Which part of a computer stores your files permanently?",o:["SSD / Hard Drive","RAM","Mouse","Monitor"],a:0,f:"RAM forgets data when turned off; SSDs keep it."},
-    {c:"Gaming & Tech",q:"What do programmers call a mistake in their code?",o:["Bug","Bee","Wasp","Ant"],a:0,f:"Fixing bugs is called debugging."},
-    {c:"Gaming & Tech",q:"Which famous blocky game lets you build in Creative Mode?",o:["Minecraft","FIFA","Mario Kart","Street Fighter"],a:0,f:"Creative Mode gives unlimited blocks and flying."},
-    {c:"Gaming & Tech",q:"What button usually pauses a game?",o:["Start / Pause","Jump","Shoot","Sprint"],a:0,f:"On modern controllers it's often the Menu or Options button."},
+    {c:"Gaming & Tech",d:2,q:"What is the name of the green exploding mob in Minecraft?",o:["Creeper","Zombie","Enderman","Slime"],a:0,f:"Creepers were actually created by a coding accident!"},
+    {c:"Gaming & Tech",d:1,q:"Which red-hat plumber is Nintendo's mascot?",o:["Mario","Sonic","Link","Kirby"],a:0,f:"Mario first appeared in Donkey Kong in 1981."},
+    {c:"Gaming & Tech",d:3,q:"What does 'CPU' stand for in a computer?",o:["Central Processing Unit","Cool Power Utility","Computer Play Unit","Code Print User"],a:0,f:"The CPU is often called the brain of a computer."},
+    {c:"Gaming & Tech",d:1,q:"Which electric yellow Pokémon is Ash's partner?",o:["Pikachu","Charmander","Squirtle","Bulbasaur"],a:0,f:"Pikachu is #025 in the Pokédex."},
+    {c:"Gaming & Tech",d:4,q:"What language is commonly used to build web pages?",o:["HTML","Latin","Morse","Binary only"],a:0,f:"HTML gives web pages their structure."},
+    {c:"Gaming & Tech",d:1,q:"Which blue hedgehog runs at supersonic speed?",o:["Sonic","Tails","Knuckles","Crash"],a:0,f:"Sonic was created by Sega."},
+    {c:"Gaming & Tech",d:3,q:"In Minecraft, which tool do you need to mine diamond ore?",o:["Iron pickaxe","Wood pickaxe","Stone shovel","Gold axe"],a:0,f:"Wood, stone, and gold pickaxes break diamond ore without dropping it."},
+    {c:"Gaming & Tech",d:4,q:"What are the two digits used in binary code?",o:["0 and 1","1 and 2","A and B","5 and 9"],a:0,f:"Computers represent everything with 0s and 1s."},
+    {c:"Gaming & Tech",d:2,q:"Who is the hero wearing green in The Legend of Zelda?",o:["Link","Zelda","Ganon","Mario"],a:0,f:"Zelda is the princess; Link is the hero you play."},
+    {c:"Gaming & Tech",d:2,q:"What does Wi-Fi let devices do without cables?",o:["Connect to the internet","Charge batteries","Cool down","Print paper"],a:0,f:"Wi-Fi uses radio waves to send data."},
+    {c:"Gaming & Tech",d:2,q:"In Roblox, what is the virtual currency called?",o:["Robux","V-Bucks","Coins","Gems"],a:0,f:"Players use Robux for avatar items and game passes."},
+    {c:"Gaming & Tech",d:3,q:"Which game features building forts and a shrinking storm?",o:["Fortnite","Tetris","Pac-Man","Pong"],a:0,f:"Fortnite launched its Battle Royale mode in 2017."},
+    {c:"Gaming & Tech",d:4,q:"What is the name of the white dots Pac-Man eats?",o:["Pac-Dots","Stars","Berries","Coins"],a:0,f:"Power Pellets let Pac-Man chase the ghosts."},
+    {c:"Gaming & Tech",d:4,q:"Which part of a computer stores your files permanently?",o:["SSD / Hard Drive","RAM","Mouse","Monitor"],a:0,f:"RAM forgets data when turned off; SSDs keep it."},
+    {c:"Gaming & Tech",d:3,q:"What do programmers call a mistake in their code?",o:["Bug","Bee","Wasp","Ant"],a:0,f:"Fixing bugs is called debugging."},
+    {c:"Gaming & Tech",d:2,q:"Which famous blocky game lets you build in Creative Mode?",o:["Minecraft","FIFA","Mario Kart","Street Fighter"],a:0,f:"Creative Mode gives unlimited blocks and flying."},
+    {c:"Gaming & Tech",d:1,q:"What button usually pauses a game?",o:["Start / Pause","Jump","Shoot","Sprint"],a:0,f:"On modern controllers it's often the Menu or Options button."},
 
     // Math Challenge (16)
-    {c:"Math Challenge",q:"What is 7 × 8?",o:["56","54","48","64"],a:0,f:"5-6-7-8 is a great trick: 56 = 7 × 8!"},
-    {c:"Math Challenge",q:"How many sides does a hexagon have?",o:["6","5","7","8"],a:0,f:"Hex means six—like a honeycomb cell."},
-    {c:"Math Challenge",q:"What is 144 ÷ 12?",o:["12","11","14","10"],a:0,f:"12 × 12 = 144."},
-    {c:"Math Challenge",q:"How many degrees are in a right angle?",o:["90°","45°","180°","360°"],a:0,f:"A right angle looks like the corner of a square."},
-    {c:"Math Challenge",q:"What is half of 90?",o:["45","40","50","35"],a:0,f:"45 + 45 = 90."},
-    {c:"Math Challenge",q:"Which number is a prime number?",o:["11","9","15","21"],a:0,f:"11 can only be divided evenly by 1 and 11."},
-    {c:"Math Challenge",q:"What is 9 × 9?",o:["81","72","90","79"],a:0,f:"9 × 9 = 81."},
-    {c:"Math Challenge",q:"How many centimetres are in 1 metre?",o:["100","10","50","1000"],a:0,f:"'Centi' means one hundredth."},
-    {c:"Math Challenge",q:"What is the perimeter of a square with side 5?",o:["20","25","15","10"],a:0,f:"4 sides × 5 = 20."},
-    {c:"Math Challenge",q:"What is 25% written as a fraction?",o:["1/4","1/2","1/5","1/10"],a:0,f:"Four quarters make 100%."},
-    {c:"Math Challenge",q:"How many minutes are in 2 hours?",o:["120","100","60","90"],a:0,f:"2 × 60 minutes = 120."},
-    {c:"Math Challenge",q:"What is 100 − 37?",o:["63","67","73","53"],a:0,f:"63 + 37 = 100."},
-    {c:"Math Challenge",q:"Which shape has 3 sides?",o:["Triangle","Square","Pentagon","Circle"],a:0,f:"'Tri' means three."},
-    {c:"Math Challenge",q:"What is 6 × 7?",o:["42","48","36","49"],a:0,f:"6 × 7 = 42."},
-    {c:"Math Challenge",q:"How many grams are in 1 kilogram?",o:["1000","100","500","10"],a:0,f:"'Kilo' means one thousand."},
-    {c:"Math Challenge",q:"What is 15 + 27?",o:["42","40","44","38"],a:0,f:"15 + 20 = 35, plus 7 = 42."},
+    {c:"Math Challenge",d:3,q:"What is 7 × 8?",o:["56","54","48","64"],a:0,f:"5-6-7-8 is a great trick: 56 = 7 × 8!"},
+    {c:"Math Challenge",d:2,q:"How many sides does a hexagon have?",o:["6","5","7","8"],a:0,f:"Hex means six—like a honeycomb cell."},
+    {c:"Math Challenge",d:4,q:"What is 144 ÷ 12?",o:["12","11","14","10"],a:0,f:"12 × 12 = 144."},
+    {c:"Math Challenge",d:3,q:"How many degrees are in a right angle?",o:["90°","45°","180°","360°"],a:0,f:"A right angle looks like the corner of a square."},
+    {c:"Math Challenge",d:2,q:"What is half of 90?",o:["45","40","50","35"],a:0,f:"45 + 45 = 90."},
+    {c:"Math Challenge",d:3,q:"Which number is a prime number?",o:["11","9","15","21"],a:0,f:"11 can only be divided evenly by 1 and 11."},
+    {c:"Math Challenge",d:3,q:"What is 9 × 9?",o:["81","72","90","79"],a:0,f:"9 × 9 = 81."},
+    {c:"Math Challenge",d:2,q:"How many centimetres are in 1 metre?",o:["100","10","50","1000"],a:0,f:"'Centi' means one hundredth."},
+    {c:"Math Challenge",d:3,q:"What is the perimeter of a square with side 5?",o:["20","25","15","10"],a:0,f:"4 sides × 5 = 20."},
+    {c:"Math Challenge",d:3,q:"What is 25% written as a fraction?",o:["1/4","1/2","1/5","1/10"],a:0,f:"Four quarters make 100%."},
+    {c:"Math Challenge",d:2,q:"How many minutes are in 2 hours?",o:["120","100","60","90"],a:0,f:"2 × 60 minutes = 120."},
+    {c:"Math Challenge",d:3,q:"What is 100 − 37?",o:["63","67","73","53"],a:0,f:"63 + 37 = 100."},
+    {c:"Math Challenge",d:1,q:"Which shape has 3 sides?",o:["Triangle","Square","Pentagon","Circle"],a:0,f:"'Tri' means three."},
+    {c:"Math Challenge",d:3,q:"What is 6 × 7?",o:["42","48","36","49"],a:0,f:"6 × 7 = 42."},
+    {c:"Math Challenge",d:3,q:"How many grams are in 1 kilogram?",o:["1000","100","500","10"],a:0,f:"'Kilo' means one thousand."},
+    {c:"Math Challenge",d:2,q:"What is 15 + 27?",o:["42","40","44","38"],a:0,f:"15 + 20 = 35, plus 7 = 42."},
 
     // World & Sports (17)
-    {c:"World & Sports",q:"How many players from one team are on a football pitch?",o:["11","10","9","12"],a:0,f:"10 outfield players plus 1 goalkeeper."},
-    {c:"World & Sports",q:"What is the capital city of France?",o:["Paris","London","Rome","Madrid"],a:0,f:"Paris is home to the Eiffel Tower."},
-    {c:"World & Sports",q:"Which continent is Australia in?",o:["Oceania","Europe","Africa","Asia"],a:0,f:"Australia is both a country and part of Oceania."},
-    {c:"World & Sports",q:"In which sport do you score a 'try'?",o:["Rugby","Tennis","Golf","Basketball"],a:0,f:"A try is worth 5 points in rugby union."},
-    {c:"World & Sports",q:"What is the longest river in South America?",o:["Amazon","Nile","Thames","Danube"],a:0,f:"The Amazon carries more water than any other river."},
-    {c:"World & Sports",q:"Which country hosted the first modern Olympics?",o:["Greece","UK","USA","Japan"],a:0,f:"Held in Athens in 1896."},
-    {c:"World & Sports",q:"What colour are the five Olympic rings?",o:["Blue, Yellow, Black, Green, Red","Only Blue & Red","Gold & Silver","Purple & Orange"],a:0,f:"Every country's flag has at least one of these colours."},
-    {c:"World & Sports",q:"What is the capital of Japan?",o:["Tokyo","Beijing","Seoul","Bangkok"],a:0,f:"Tokyo is one of the largest cities on Earth."},
-    {c:"World & Sports",q:"In tennis, what score does 'love' mean?",o:["Zero","Ten","Fifteen","Win"],a:0,f:"A game starts at love-all (0-0)."},
-    {c:"World & Sports",q:"Which ocean is the biggest on Earth?",o:["Pacific Ocean","Atlantic Ocean","Indian Ocean","Arctic Ocean"],a:0,f:"The Pacific covers more area than all land combined."},
-    {c:"World & Sports",q:"Which country is famous for pyramids and the Sphinx?",o:["Egypt","Mexico","Italy","India"],a:0,f:"The Great Pyramid of Giza is over 4,500 years old."},
-    {c:"World & Sports",q:"How many points is a touchdown in American football?",o:["6","3","5","7"],a:0,f:"Teams can kick for 1 extra point after."},
-    {c:"World & Sports",q:"What is the tallest mountain on land?",o:["Mount Everest","K2","Ben Nevis","Kilimanjaro"],a:0,f:"Everest stands 8,849 metres above sea level."},
-    {c:"World & Sports",q:"Which sport uses a shuttlecock?",o:["Badminton","Squash","Hockey","Baseball"],a:0,f:"Shuttlecocks are also called birdies."},
-    {c:"World & Sports",q:"What is the capital of the United Kingdom?",o:["London","Manchester","Edinburgh","Cardiff"],a:0,f:"London sits on the River Thames."},
-    {c:"World & Sports",q:"In basketball, how many points is a shot from behind the arc?",o:["3","2","1","4"],a:0,f:"Inside the arc is worth 2 points."},
-    {c:"World & Sports",q:"Which desert is the largest hot desert in the world?",o:["Sahara","Gobi","Kalahari","Arabian"],a:0,f:"The Sahara spans much of North Africa."},
+    {c:"World & Sports",d:2,q:"How many players from one team are on a football pitch?",o:["11","10","9","12"],a:0,f:"10 outfield players plus 1 goalkeeper."},
+    {c:"World & Sports",d:2,q:"What is the capital city of France?",o:["Paris","London","Rome","Madrid"],a:0,f:"Paris is home to the Eiffel Tower."},
+    {c:"World & Sports",d:4,q:"Which continent is Australia in?",o:["Oceania","Europe","Africa","Asia"],a:0,f:"Australia is both a country and part of Oceania."},
+    {c:"World & Sports",d:3,q:"In which sport do you score a 'try'?",o:["Rugby","Tennis","Golf","Basketball"],a:0,f:"A try is worth 5 points in rugby union."},
+    {c:"World & Sports",d:4,q:"What is the longest river in South America?",o:["Amazon","Nile","Thames","Danube"],a:0,f:"The Amazon carries more water than any other river."},
+    {c:"World & Sports",d:4,q:"Which country hosted the first modern Olympics?",o:["Greece","UK","USA","Japan"],a:0,f:"Held in Athens in 1896."},
+    {c:"World & Sports",d:3,q:"What colour are the five Olympic rings?",o:["Blue, Yellow, Black, Green, Red","Only Blue & Red","Gold & Silver","Purple & Orange"],a:0,f:"Every country's flag has at least one of these colours."},
+    {c:"World & Sports",d:2,q:"What is the capital of Japan?",o:["Tokyo","Beijing","Seoul","Bangkok"],a:0,f:"Tokyo is one of the largest cities on Earth."},
+    {c:"World & Sports",d:4,q:"In tennis, what score does 'love' mean?",o:["Zero","Ten","Fifteen","Win"],a:0,f:"A game starts at love-all (0-0)."},
+    {c:"World & Sports",d:3,q:"Which ocean is the biggest on Earth?",o:["Pacific Ocean","Atlantic Ocean","Indian Ocean","Arctic Ocean"],a:0,f:"The Pacific covers more area than all land combined."},
+    {c:"World & Sports",d:2,q:"Which country is famous for pyramids and the Sphinx?",o:["Egypt","Mexico","Italy","India"],a:0,f:"The Great Pyramid of Giza is over 4,500 years old."},
+    {c:"World & Sports",d:4,q:"How many points is a touchdown in American football?",o:["6","3","5","7"],a:0,f:"Teams can kick for 1 extra point after."},
+    {c:"World & Sports",d:2,q:"What is the tallest mountain on land?",o:["Mount Everest","K2","Ben Nevis","Kilimanjaro"],a:0,f:"Everest stands 8,849 metres above sea level."},
+    {c:"World & Sports",d:2,q:"Which sport uses a shuttlecock?",o:["Badminton","Squash","Hockey","Baseball"],a:0,f:"Shuttlecocks are also called birdies."},
+    {c:"World & Sports",d:1,q:"What is the capital of the United Kingdom?",o:["London","Manchester","Edinburgh","Cardiff"],a:0,f:"London sits on the River Thames."},
+    {c:"World & Sports",d:3,q:"In basketball, how many points is a shot from behind the arc?",o:["3","2","1","4"],a:0,f:"Inside the arc is worth 2 points."},
+    {c:"World & Sports",d:4,q:"Which desert is the largest hot desert in the world?",o:["Sahara","Gobi","Kalahari","Arabian"],a:0,f:"The Sahara spans much of North Africa."},
 
     // History & Inventions (16)
-    {c:"History & Inventions",q:"Who invented the first practical light bulb?",o:["Thomas Edison","Isaac Newton","Albert Einstein","Galileo"],a:0,f:"Edison patented his carbon-filament bulb in 1879."},
-    {c:"History & Inventions",q:"Which ancient people built the Colosseum?",o:["Romans","Vikings","Egyptians","Mayans"],a:0,f:"The Colosseum in Rome could hold around 50,000 people."},
-    {c:"History & Inventions",q:"Who were the brothers who flew the first powered airplane?",o:["Wright Brothers","Mario Brothers","Warner Brothers","Smith Brothers"],a:0,f:"Orville and Wilbur Wright flew in 1903."},
-    {c:"History & Inventions",q:"Which famous ship sank in 1912?",o:["Titanic","Mayflower","Endeavour","Victory"],a:0,f:"It struck an iceberg in the North Atlantic."},
-    {c:"History & Inventions",q:"Who painted the Mona Lisa?",o:["Leonardo da Vinci","Picasso","Van Gogh","Monet"],a:0,f:"It hangs in the Louvre Museum in Paris."},
-    {c:"History & Inventions",q:"What did Alexander Graham Bell invent?",o:["Telephone","Television","Bicycle","Radio"],a:0,f:"He made the first phone call in 1876."},
-    {c:"History & Inventions",q:"Which country first invented paper?",o:["China","England","France","Brazil"],a:0,f:"Paper was invented in China nearly 2,000 years ago."},
-    {c:"History & Inventions",q:"What huge wall was built to protect ancient China?",o:["The Great Wall","Hadrian's Wall","Berlin Wall","Stone Wall"],a:0,f:"It stretches thousands of miles."},
-    {c:"History & Inventions",q:"Who was the first person to walk on the Moon?",o:["Neil Armstrong","Buzz Aldrin","Yuri Gagarin","Tim Peake"],a:0,f:"He stepped onto the Moon on July 20, 1969."},
-    {c:"History & Inventions",q:"Which fierce explorers sailed in longships?",o:["Vikings","Romans","Samurai","Aztecs"],a:0,f:"Vikings came from Scandinavia."},
-    {c:"History & Inventions",q:"Who invented the World Wide Web?",o:["Tim Berners-Lee","Bill Gates","Steve Jobs","Elon Musk"],a:0,f:"He invented it in 1989 while working at CERN."},
-    {c:"History & Inventions",q:"Which prehistoric creatures went extinct 66 million years ago?",o:["Dinosaurs","Mammoths","Dodos","Sabre-tooth cats"],a:0,f:"An asteroid impact helped end the age of dinosaurs."},
-    {c:"History & Inventions",q:"What did Vikings use to navigate across seas?",o:["Sun & stars","Smartphones","GPS","Submarines"],a:0,f:"They also watched bird flight and ocean swells."},
-    {c:"History & Inventions",q:"Which metal was discovered first: bronze or iron?",o:["Bronze","Iron","Titanium","Aluminium"],a:0,f:"The Bronze Age came before the Iron Age."},
-    {c:"History & Inventions",q:"Who wrote the Harry Potter books?",o:["J.K. Rowling","Roald Dahl","David Walliams","Enid Blyton"],a:0,f:"The first book came out in 1997."},
-    {c:"History & Inventions",q:"What ancient wonder stood in Egypt as a giant tomb?",o:["The Great Pyramid","Eiffel Tower","Big Ben","Taj Mahal"],a:0,f:"Built for Pharaoh Khufu."}
+    {c:"History & Inventions",d:3,q:"Who invented the first practical light bulb?",o:["Thomas Edison","Isaac Newton","Albert Einstein","Galileo"],a:0,f:"Edison patented his carbon-filament bulb in 1879."},
+    {c:"History & Inventions",d:3,q:"Which ancient people built the Colosseum?",o:["Romans","Vikings","Egyptians","Mayans"],a:0,f:"The Colosseum in Rome could hold around 50,000 people."},
+    {c:"History & Inventions",d:3,q:"Who were the brothers who flew the first powered airplane?",o:["Wright Brothers","Mario Brothers","Warner Brothers","Smith Brothers"],a:0,f:"Orville and Wilbur Wright flew in 1903."},
+    {c:"History & Inventions",d:2,q:"Which famous ship sank in 1912?",o:["Titanic","Mayflower","Endeavour","Victory"],a:0,f:"It struck an iceberg in the North Atlantic."},
+    {c:"History & Inventions",d:3,q:"Who painted the Mona Lisa?",o:["Leonardo da Vinci","Picasso","Van Gogh","Monet"],a:0,f:"It hangs in the Louvre Museum in Paris."},
+    {c:"History & Inventions",d:3,q:"What did Alexander Graham Bell invent?",o:["Telephone","Television","Bicycle","Radio"],a:0,f:"He made the first phone call in 1876."},
+    {c:"History & Inventions",d:4,q:"Which country first invented paper?",o:["China","England","France","Brazil"],a:0,f:"Paper was invented in China nearly 2,000 years ago."},
+    {c:"History & Inventions",d:2,q:"What huge wall was built to protect ancient China?",o:["The Great Wall","Hadrian's Wall","Berlin Wall","Stone Wall"],a:0,f:"It stretches thousands of miles."},
+    {c:"History & Inventions",d:2,q:"Who was the first person to walk on the Moon?",o:["Neil Armstrong","Buzz Aldrin","Yuri Gagarin","Tim Peake"],a:0,f:"He stepped onto the Moon on July 20, 1969."},
+    {c:"History & Inventions",d:2,q:"Which fierce explorers sailed in longships?",o:["Vikings","Romans","Samurai","Aztecs"],a:0,f:"Vikings came from Scandinavia."},
+    {c:"History & Inventions",d:4,q:"Who invented the World Wide Web?",o:["Tim Berners-Lee","Bill Gates","Steve Jobs","Elon Musk"],a:0,f:"He invented it in 1989 while working at CERN."},
+    {c:"History & Inventions",d:1,q:"Which prehistoric creatures went extinct 66 million years ago?",o:["Dinosaurs","Mammoths","Dodos","Sabre-tooth cats"],a:0,f:"An asteroid impact helped end the age of dinosaurs."},
+    {c:"History & Inventions",d:4,q:"What did Vikings use to navigate across seas?",o:["Sun & stars","Smartphones","GPS","Submarines"],a:0,f:"They also watched bird flight and ocean swells."},
+    {c:"History & Inventions",d:4,q:"Which metal was discovered first: bronze or iron?",o:["Bronze","Iron","Titanium","Aluminium"],a:0,f:"The Bronze Age came before the Iron Age."},
+    {c:"History & Inventions",d:2,q:"Who wrote the Harry Potter books?",o:["J.K. Rowling","Roald Dahl","David Walliams","Enid Blyton"],a:0,f:"The first book came out in 1997."},
+    {c:"History & Inventions",d:2,q:"What ancient wonder stood in Egypt as a giant tomb?",o:["The Great Pyramid","Eiffel Tower","Big Ben","Taj Mahal"],a:0,f:"Built for Pharaoh Khufu."},
+    // Build P6 additions: Starter (level 1) depth so every topic can
+    // fill a 10-question quest for ages 5-6.
+    {c:"Space & Science",d:1,q:"What do we see shining in the sky at night?",o:["The Moon and stars","A rainbow","The sea","Mountains"],a:0,f:"The Moon reflects sunlight, and stars shine far away."},
+    {c:"Space & Science",d:1,q:"What shape is the Earth?",o:["Round like a ball","Flat like a pancake","Square","A triangle"],a:0,f:"Earth is a sphere, like a giant ball."},
+    {c:"Space & Science",d:1,q:"What does the Sun give us in the daytime?",o:["Light and warmth","Snow","Rain","Music"],a:0,f:"Sunlight warms the Earth and helps plants grow."},
+    {c:"Space & Science",d:1,q:"What do astronauts travel in to reach space?",o:["A rocket","A bus","A boat","A train"],a:0,f:"Rockets blast off with huge power to leave Earth."},
+    {c:"Space & Science",d:1,q:"Where does rain fall from?",o:["Clouds","Trees","The Moon","Rocks"],a:0,f:"Clouds are made of tiny water droplets."},
+    {c:"Space & Science",d:1,q:"Ice is frozen what?",o:["Water","Milk","Sand","Air"],a:0,f:"When water gets very cold, it freezes into ice."},
+    {c:"Space & Science",d:1,q:"What do plants need to drink to grow?",o:["Water","Juice","Milk","Soup"],a:0,f:"Plants soak up water through their roots."},
+    {c:"Space & Science",d:1,q:"Which of these can you see after rain when the sun comes out?",o:["A rainbow","A snowman","A volcano","An iceberg"],a:0,f:"Sunlight shining through raindrops makes a rainbow."},
+    {c:"Animals & Nature",d:1,q:"What sound does a dog make?",o:["Woof","Meow","Moo","Quack"],a:0,f:"Dogs bark to talk to us and each other."},
+    {c:"Animals & Nature",d:1,q:"What is a baby cat called?",o:["A kitten","A puppy","A cub","A calf"],a:0,f:"Kittens are born with their eyes closed."},
+    {c:"Animals & Nature",d:1,q:"Which animal gives us milk to drink?",o:["Cow","Lion","Shark","Owl"],a:0,f:"Cows are milked on farms every day."},
+    {c:"Animals & Nature",d:1,q:"Where do fish live?",o:["In water","In trees","Underground","In the sky"],a:0,f:"Fish breathe underwater using their gills."},
+    {c:"Animals & Nature",d:1,q:"What do birds use to fly?",o:["Wings","Fins","Horns","Tails only"],a:0,f:"Feathers help birds lift into the air."},
+    {c:"Gaming & Tech",d:1,q:"What do you hold to play many video games?",o:["A controller","A spoon","A toothbrush","A shoe"],a:0,f:"Controllers have buttons and sticks to move your character."},
+    {c:"Gaming & Tech",d:1,q:"What does a camera do?",o:["Takes photos","Cooks food","Washes clothes","Drives cars"],a:0,f:"Cameras save pictures so we can look at them later."},
+    {c:"Gaming & Tech",d:1,q:"How do you tap things on a tablet?",o:["With your finger on the screen","By shouting","By shaking it","With a spoon"],a:0,f:"Touchscreens can feel where your finger taps."},
+    {c:"Gaming & Tech",d:1,q:"What do headphones help you do?",o:["Listen to sounds","See further","Run faster","Smell flowers"],a:0,f:"Headphones play sounds right into your ears."},
+    {c:"Gaming & Tech",d:1,q:"What do we watch cartoons and films on?",o:["A TV or tablet screen","A fridge","A washing machine","A toaster"],a:0,f:"Screens show moving pictures made of tiny dots of light."},
+    {c:"Gaming & Tech",d:1,q:"Which of these can you use to talk to someone far away?",o:["A phone","A banana","A pillow","A crayon"],a:0,f:"Phones send your voice through the air and wires."},
+    {c:"Math Challenge",d:1,q:"What is 2 + 3?",o:["5","4","6","3"],a:0,f:"2 + 3 = 5. Count on your fingers!"},
+    {c:"Math Challenge",d:1,q:"What is 5 − 2?",o:["3","2","4","7"],a:0,f:"5 take away 2 leaves 3."},
+    {c:"Math Challenge",d:1,q:"Which number is bigger: 9 or 4?",o:["9","4","They are the same","Neither"],a:0,f:"9 comes after 4 when we count."},
+    {c:"Math Challenge",d:1,q:"What is 10 − 1?",o:["9","8","10","11"],a:0,f:"One less than 10 is 9."},
+    {c:"Math Challenge",d:1,q:"What is double 3?",o:["6","5","3","9"],a:0,f:"Double 3 means 3 + 3 = 6."},
+    {c:"Math Challenge",d:1,q:"What number comes after 7?",o:["8","6","9","10"],a:0,f:"We count 6, 7, 8, 9, 10!"},
+    {c:"Math Challenge",d:1,q:"What is 1 + 1?",o:["2","1","3","11"],a:0,f:"1 + 1 = 2."},
+    {c:"Math Challenge",d:1,q:"What is 3 + 3?",o:["6","5","7","33"],a:0,f:"3 + 3 = 6."},
+    {c:"Math Challenge",d:1,q:"How many wheels does a bicycle have?",o:["2","1","3","4"],a:0,f:"Bi means two — a bicycle has two wheels."},
+    {c:"World & Sports",d:1,q:"What do you kick in football?",o:["A ball","A bucket","A hat","A book"],a:0,f:"Players kick the ball towards the goal."},
+    {c:"World & Sports",d:1,q:"Where do we swim?",o:["In water","In sand","In snow","In trees"],a:0,f:"Swimming pools and the sea are full of water."},
+    {c:"World & Sports",d:1,q:"What is snow like to touch?",o:["Cold","Hot","Sticky","Spiky"],a:0,f:"Snow is made of tiny ice crystals."},
+    {c:"World & Sports",d:1,q:"What do aeroplanes do?",o:["Fly in the sky","Swim in the sea","Dig underground","Climb trees"],a:0,f:"Aeroplane wings lift them into the air."},
+    {c:"World & Sports",d:1,q:"Where does a boat sail?",o:["On water","On roads","On railway tracks","In the clouds"],a:0,f:"Boats float because they push water out of the way."},
+    {c:"World & Sports",d:1,q:"What do you hit a tennis ball with?",o:["A racket","A bat","A spoon","A shoe"],a:0,f:"Tennis rackets have strings to bounce the ball."},
+    {c:"World & Sports",d:1,q:"What is at the beach that you can build castles with?",o:["Sand","Snow","Leaves","Mud pies only"],a:0,f:"Wet sand sticks together to make castles."},
+    {c:"World & Sports",d:1,q:"How do trains travel?",o:["On railway tracks","On water","Through the air","Underground only"],a:0,f:"Train wheels fit exactly onto the metal tracks."},
+    {c:"World & Sports",d:1,q:"In a running race, what do you try to do?",o:["Run the fastest","Jump the highest","Sing the loudest","Sleep the longest"],a:0,f:"The first runner across the finish line wins."},
+    {c:"History & Inventions",d:1,q:"Who lived in castles long ago?",o:["Knights and kings and queens","Astronauts","Robots","Pirates only"],a:0,f:"Castles kept people safe behind thick stone walls."},
+    {c:"History & Inventions",d:1,q:"What shape is a wheel?",o:["Round","Square","Triangle","Star-shaped"],a:0,f:"Round wheels roll smoothly along the ground."},
+    {c:"History & Inventions",d:1,q:"What do we read stories in?",o:["A book","A shoe","A cup","A hat"],a:0,f:"Books have pages full of words and pictures."},
+    {c:"History & Inventions",d:1,q:"What does a clock tell us?",o:["The time","The weather","Our names","How tall we are"],a:0,f:"Clocks have hands that move around the numbers."},
+    {c:"History & Inventions",d:1,q:"Before light bulbs, what gave people light at night?",o:["Candles","Torches with batteries","TV screens","Street lights"],a:0,f:"Candle flames flicker and melt the wax slowly."},
+    {c:"History & Inventions",d:1,q:"What did people ride before cars were invented?",o:["Horses","Rockets","Skateboards","Helicopters"],a:0,f:"Horse-drawn carts carried people and goods."},
+    {c:"History & Inventions",d:1,q:"What do kings and queens wear on their heads?",o:["A crown","A helmet","A woolly hat","A bucket"],a:0,f:"Crowns are often made of gold and jewels."},
+    {c:"History & Inventions",d:1,q:"What did pirates sail on?",o:["A ship","A train","A bus","A bicycle"],a:0,f:"Pirate ships had big sails to catch the wind."},
+    {c:"History & Inventions",d:1,q:"Dinosaurs lived a very long time... when?",o:["Millions of years ago","Yesterday","Last week","Next year"],a:0,f:"The last dinosaurs died out 66 million years ago."},
+    // Build P6 additions: Standard/Hard/Expert depth.
+    {c:"Animals & Nature",d:3,q:"What does 'nocturnal' mean?",o:["Active at night","Active in winter","Eats only meat","Lives in water"],a:0,f:"Owls and bats are nocturnal — awake while we sleep."},
+    {c:"Animals & Nature",d:3,q:"In a food chain, what do we call plants that make their own food?",o:["Producers","Predators","Prey","Decomposers"],a:0,f:"Producers use sunlight to make food for the chain."},
+    {c:"Space & Science",d:4,q:"What is an astronomical unit (AU)?",o:["The distance from Earth to the Sun","The speed of light","A year on Mars","The size of the Moon"],a:0,f:"One AU is about 150 million kilometres."},
+    {c:"Space & Science",d:4,q:"About how fast does light travel?",o:["300,000 km per second","300 km per second","30,000 km per hour","1,000 km per second"],a:0,f:"Light from the Sun takes about 8 minutes to reach Earth."},
+    {c:"Space & Science",d:4,q:"How many moons does Mars have?",o:["2","1","4","0"],a:0,f:"They are called Phobos and Deimos."},
+    {c:"Space & Science",d:4,q:"What is the chemical symbol for gold?",o:["Au","Ag","Gd","Go"],a:0,f:"Au comes from 'aurum', the Latin word for gold."},
+    {c:"Space & Science",d:5,q:"What does the redshift of distant galaxies tell astronomers?",o:["The universe is expanding","Stars are cooling down","Galaxies are shrinking","Light is slowing down"],a:0,f:"Their light is stretched as space itself expands."},
+    {c:"Space & Science",d:5,q:"What is the event horizon of a black hole?",o:["The boundary nothing can escape past","Its solid surface","A ring of planets","The centre point"],a:0,f:"Even light cannot escape once it crosses the event horizon."},
+    {c:"Space & Science",d:5,q:"In the Sun's core, hydrogen nuclei fuse to form what?",o:["Helium","Oxygen","Carbon","Iron"],a:0,f:"This fusion releases the Sun's enormous energy."},
+    {c:"Animals & Nature",d:4,q:"Which is the fastest bird in a dive?",o:["Peregrine falcon","Golden eagle","Swift","Albatross"],a:0,f:"Peregrines can dive at over 300 km/h."},
+    {c:"Animals & Nature",d:4,q:"What is the largest rodent in the world?",o:["Capybara","Beaver","Porcupine","Groundhog"],a:0,f:"Capybaras live near water in South America."},
+    {c:"Animals & Nature",d:5,q:"Why is an octopus's blood blue?",o:["It uses copper to carry oxygen","It reflects the sea","It contains blue dye","It has no oxygen"],a:0,f:"The copper-based molecule is called haemocyanin."},
+    {c:"Animals & Nature",d:5,q:"Which mammal lays eggs?",o:["Platypus","Kangaroo","Hedgehog","Otter"],a:0,f:"The platypus and echidnas are egg-laying monotremes."},
+    {c:"Animals & Nature",d:5,q:"What do giant pandas mainly eat?",o:["Bamboo","Fish","Insects","Grass seeds"],a:0,f:"Bamboo makes up almost all of a wild panda's diet."},
+    {c:"Animals & Nature",d:5,q:"Which animal can regrow its heart and parts of its brain?",o:["Axolotl","Frog","Newt","Jellyfish"],a:0,f:"Axolotls are famous for regenerating body parts."},
+    {c:"Gaming & Tech",d:4,q:"What does RAM do in a computer?",o:["Holds data being used right now","Stores files forever","Connects to Wi-Fi","Cools the processor"],a:0,f:"RAM empties when the computer switches off."},
+    {c:"Gaming & Tech",d:4,q:"In binary, what number is 1010?",o:["10","8","12","5"],a:0,f:"8 + 2 = 10."},
+    {c:"Gaming & Tech",d:4,q:"What does 'GPU' stand for?",o:["Graphics Processing Unit","Game Play Unit","General Power Utility","Graphics Print Unit"],a:0,f:"GPUs draw the images you see in games."},
+    {c:"Gaming & Tech",d:4,q:"What is an algorithm?",o:["A set of steps to solve a problem","A type of computer virus","A gaming controller","A screen size"],a:0,f:"Recipes are algorithms for cooking!"},
+    {c:"Gaming & Tech",d:5,q:"Which HTML tag creates a hyperlink?",o:["<a>","<link>","<href>","<url>"],a:0,f:"The a tag stands for 'anchor'."},
+    {c:"Gaming & Tech",d:5,q:"What does encryption do to data?",o:["Scrambles it so only key-holders can read it","Deletes it","Makes it bigger","Copies it"],a:0,f:"Encryption keeps messages and passwords secret."},
+    {c:"Gaming & Tech",d:5,q:"In gaming, what does FPS usually measure?",o:["Frames per second","Files per second","Fans per stream","Points per stage"],a:0,f:"Higher FPS usually means smoother motion."},
+    {c:"Gaming & Tech",d:3,q:"Which company makes the PlayStation?",o:["Sony","Nintendo","Microsoft","Sega"],a:0,f:"The first PlayStation launched in 1994."},
+    {c:"Math Challenge",d:4,q:"What is 15% of 200?",o:["30","15","25","45"],a:0,f:"10% of 200 is 20, and 5% is 10, so 15% is 30."},
+    {c:"Math Challenge",d:4,q:"How many degrees do the angles in a triangle add up to?",o:["180°","90°","270°","360°"],a:0,f:"Every triangle's angles total 180 degrees."},
+    {c:"Math Challenge",d:4,q:"What is the mean of 4, 6 and 10?",o:["6.67","6","7","20"],a:0,f:"(4 + 6 + 10) ÷ 3 = 20 ÷ 3 ≈ 6.67."},
+    {c:"Math Challenge",d:4,q:"A rectangle is 6 cm by 4 cm. What is its area?",o:["24 cm²","20 cm²","10 cm²","28 cm²"],a:0,f:"Area = length × width = 6 × 4 = 24."},
+    {c:"Math Challenge",d:5,q:"What is 3³ (3 cubed)?",o:["27","9","12","81"],a:0,f:"3 × 3 × 3 = 27."},
+    {c:"Math Challenge",d:5,q:"If x + 7 = 15, what is x?",o:["8","7","9","22"],a:0,f:"15 − 7 = 8."},
+    {c:"Math Challenge",d:5,q:"What is 3/4 written as a decimal?",o:["0.75","0.34","0.7","1.34"],a:0,f:"Three quarters of 1 is 0.75."},
+    {c:"Math Challenge",d:5,q:"What is the next prime number after 13?",o:["17","15","19","21"],a:0,f:"14, 15 and 16 are not prime; 17 is."},
+    {c:"Math Challenge",d:5,q:"What is the square root of 169?",o:["13","12","14","16"],a:0,f:"13 × 13 = 169."},
+    {c:"World & Sports",d:4,q:"What is the capital city of Australia?",o:["Canberra","Sydney","Melbourne","Perth"],a:0,f:"Canberra was purpose-built as the capital."},
+    {c:"World & Sports",d:4,q:"About how long is a marathon?",o:["42 kilometres","26 kilometres","10 kilometres","100 kilometres"],a:0,f:"A marathon is 42.195 km (26.2 miles)."},
+    {c:"World & Sports",d:5,q:"Mount Kilimanjaro is in which continent?",o:["Africa","Asia","South America","Europe"],a:0,f:"It stands in Tanzania and is Africa's tallest mountain."},
+    {c:"World & Sports",d:5,q:"How often is the men's FIFA World Cup held?",o:["Every 4 years","Every 2 years","Every year","Every 5 years"],a:0,f:"The first was held in Uruguay in 1930."},
+    {c:"World & Sports",d:5,q:"Which country has the largest population in the world?",o:["India","China","USA","Indonesia"],a:0,f:"India overtook China in population in 2023."},
+    {c:"History & Inventions",d:4,q:"In which year did World War II end?",o:["1945","1939","1918","1950"],a:0,f:"The war in Europe ended in May 1945."},
+    {c:"History & Inventions",d:4,q:"Who developed the movable-type printing press in Europe?",o:["Johannes Gutenberg","Leonardo da Vinci","Isaac Newton","Galileo Galilei"],a:0,f:"His press around 1440 spread books across Europe."},
+    {c:"History & Inventions",d:4,q:"In which year did the Berlin Wall fall?",o:["1989","1979","1999","1961"],a:0,f:"It fell on 9 November 1989."},
+    {c:"History & Inventions",d:5,q:"The Magna Carta was sealed in which year?",o:["1215","1066","1415","1649"],a:0,f:"King John sealed it at Runnymede in 1215."},
+    {c:"History & Inventions",d:5,q:"Who led the codebreakers at Bletchley Park in World War II?",o:["Alan Turing","Winston Churchill","Charles Darwin","Alexander Fleming"],a:0,f:"Turing helped crack the Enigma code."},
+    {c:"History & Inventions",d:5,q:"The Norman Conquest of England happened in which year?",o:["1066","1166","986","1266"],a:0,f:"William the Conqueror won at the Battle of Hastings."},
+    {c:"History & Inventions",d:5,q:"Stonehenge is in which country?",o:["England","Scotland","Wales","Ireland"],a:0,f:"It stands on Salisbury Plain in Wiltshire, England."}
+
   ];
 
   function mulberry32(a) {
@@ -1781,21 +1932,62 @@ window.QUEST_FIREBASE_CONFIG = {
     return { c: cat, q, o: shuffled, a: shuffled.indexOf(String(ans)), f };
   }
 
-  function buildSyncedQuestionSet(qMode, topic, seed, age) {
+  // Build P6: age-filtered trivia. Each band draws from its own
+  // difficulty level plus one level below (never above), so younger
+  // players never meet Expert questions. Host's ageGroup governs
+  // online rooms (seeded set is identical on every device; seen
+  // rotation is solo/local only so online sets stay in sync).
+  const AGE_LEVELS = { '5-6': 1, '6-7': 2, '8-10': 3, '11-13': 4, '14+': 5 };
+  function triviaPool(topic, age) {
+    const lvl = AGE_LEVELS[age] || 3;
+    let pool = TRIVIA_BANK.filter(t => (topic === 'All' || t.c === topic) && t.d <= lvl && t.d >= lvl - 1);
+    if (pool.length === 0) pool = TRIVIA_BANK.filter(t => t.d <= lvl);
+    return pool;
+  }
+
+  function buildSyncedQuestionSet(qMode, topic, seed, age, useSeen) {
     const rng = mulberry32(seed || Math.floor(Math.random() * 1e9));
-    let pool = TRIVIA_BANK.filter(t => topic === 'All' || t.c === topic);
-    if (pool.length === 0) pool = TRIVIA_BANK.slice();
+    let pool = triviaPool(topic, age);
     pool = pool.slice().sort(() => rng() - 0.5);
 
+    // Seen-question rotation (solo/local): prefer questions this
+    // device has not seen in this pool; reset the pool's seen list
+    // once it is exhausted so repeats only happen after a full cycle.
+    let ordered = pool;
+    if (useSeen) {
+      if (!Array.isArray(saveData.seenQuestions)) saveData.seenQuestions = [];
+      const seenSet = new Set(saveData.seenQuestions);
+      const unseen = pool.filter(t => !seenSet.has(t.q));
+      const needed = qMode === 'classic' ? 10 : qMode === 'mix' ? 5 : 0;
+      if (needed > 0 && unseen.length < needed) {
+        const poolQs = new Set(pool.map(t => t.q));
+        saveData.seenQuestions = saveData.seenQuestions.filter(q => !poolQs.has(q));
+        ordered = pool;
+      } else {
+        ordered = unseen.concat(pool.filter(t => seenSet.has(t.q)));
+      }
+    }
+
     const out = [];
+    let triviaIdx = 0;
     for (let i = 0; i < 10; i++) {
       if (qMode === 'procedural' || (qMode === 'mix' && i % 2 === 1)) {
         out.push(makeProceduralQuestion(rng, age));
       } else {
-        const item = pool[i % pool.length];
+        const item = ordered[triviaIdx % ordered.length];
+        triviaIdx++;
         const indexed = item.o.map((txt, idx) => ({ txt, ok: idx === item.a })).sort(() => rng() - 0.5);
-        out.push({ c: item.c, q: item.q, o: indexed.map(x => x.txt), a: indexed.findIndex(x => x.ok), f: item.f });
+        out.push({ c: item.c, d: item.d, q: item.q, o: indexed.map(x => x.txt), a: indexed.findIndex(x => x.ok), f: item.f });
+        if (useSeen && !saveData.seenQuestions.includes(item.q)) {
+          saveData.seenQuestions.push(item.q);
+        }
       }
+    }
+    if (useSeen) {
+      if (saveData.seenQuestions.length > 400) {
+        saveData.seenQuestions = saveData.seenQuestions.slice(-400);
+      }
+      saveLocalOnly();
     }
     return out;
   }
@@ -1968,6 +2160,12 @@ window.QUEST_FIREBASE_CONFIG = {
       showToast('Please enter your name first!');
       return null;
     }
+    if (isProfaneName(nick)) {
+      input.style.borderColor = '#ef4444';
+      input.focus();
+      showToast(NAME_REJECT_MSG);
+      return null;
+    }
     input.style.borderColor = 'rgba(255,255,255,0.18)';
     saveData.nickname = nick;
     ensureIdentity();
@@ -1989,7 +2187,7 @@ window.QUEST_FIREBASE_CONFIG = {
     const url = buildInviteUrl(code, style);
     const modeLabel = style === 'coop' ? '🤝 Team Co-op' : '⚔️ Versus';
     const text = friendName
-      ? `Hey ${friendName}! Join my ${modeLabel} room in Quest & Play! Code: ${code}`
+      ? `Hey ${safeDisplayName(friendName, 'friend')}! Join my ${modeLabel} room in Quest & Play! Code: ${code}`
       : `Join my ${modeLabel} room in Quest & Play! Code: ${code}`;
     if (preferShare && navigator.share) {
       try {
@@ -2096,7 +2294,7 @@ ${url}`);
         pendingInvite = { inv, ref: snap.ref };
         const modeLabel = inv.mode === 'coop' ? '🤝 Team Co-op' : '⚔️ Versus';
         document.getElementById('incomingInviteText').innerHTML =
-          `<strong>${esc(inv.from || 'A friend')}</strong> invited you to a <strong>${modeLabel}</strong> game!<br>Room Code: <span style="color:#facc15; font-weight:900; letter-spacing:2px;">${esc(inv.roomCode)}</span>`;
+          `<strong>${esc(safeDisplayName(inv.from, 'A friend'))}</strong> invited you to a <strong>${modeLabel}</strong> game!<br>Room Code: <span style="color:#facc15; font-weight:900; letter-spacing:2px;">${esc(inv.roomCode)}</span>`;
         const blockBtn = document.getElementById('btnBlockInvite');
         if (blockBtn) blockBtn.style.display = isValidInviteCode(normalizeInviteCode(inv.fromCode)) ? '' : 'none';
         document.getElementById('incomingInviteModal').classList.add('active');
@@ -2233,7 +2431,7 @@ ${url}`);
 
       const players = data.players ? Object.values(data.players) : [];
       list.innerHTML = players.map(p =>
-        `<div class="player-item"><span>${p.host?'👑 ':''}${esc(p.name || 'Player')}</span><span>${p.ready?'✅ Ready':'⏳ Waiting'}</span></div>`
+        `<div class="player-item"><span>${p.host?'👑 ':''}${esc(safeDisplayName(p.name, 'Player'))}</span><span>${p.ready?'✅ Ready':'⏳ Waiting'}</span></div>`
       ).join('');
 
       const teamQuiz = players.reduce((s, p) => s + num(p.score), 0);
@@ -2263,12 +2461,12 @@ ${url}`);
         if (isCoop) {
           const arcadeGoal = Math.max(40, players.length * 35);
           liveLabel.innerHTML = `🤝 Team Total: <span style="color:#facc15;">${teamArcade}</span> / ${arcadeGoal} ${teamArcade >= arcadeGoal ? '🏆' : ''}`;
-          livePlayers.textContent = players.map(p => `${p.name || 'Player'}: ${num(p.arcade)}`).join(' • ');
+          livePlayers.textContent = players.map(p => `${safeDisplayName(p.name, 'Player')}: ${num(p.arcade)}`).join(' • ');
         } else {
           const sortedArc = players.slice().sort((a, b) => num(b.arcade) - num(a.arcade));
           const leader = sortedArc[0];
           liveLabel.innerHTML = `⚔️ Leader: <span style="color:#facc15;">${leader ? esc(leader.name || 'Player') : '-'} (${leader ? num(leader.arcade) : 0})</span>`;
-          livePlayers.textContent = sortedArc.map((p, i) => `#${i + 1} ${p.name || 'Player'}: ${num(p.arcade)}`).join(' • ');
+          livePlayers.textContent = sortedArc.map((p, i) => `#${i + 1} ${safeDisplayName(p.name, 'Player')}: ${num(p.arcade)}`).join(' • ');
         }
       }
 
@@ -2280,12 +2478,12 @@ ${url}`);
             <span>🤝 <strong>TEAM TOTAL</strong> ${hitGoal ? '🏆 GOAL HIT!' : ''}</span>
             <span>Quiz: ${teamQuiz}/${teamGoal} • Arcade: ${teamArcade}</span>
           </div>` + players.map(p =>
-            `<div class="player-item"><span>${esc(p.name || 'Player')} (${num(p.progress)}/10)</span><span>+${num(p.score)} Quiz • +${num(p.arcade)} Arcade</span></div>`
+            `<div class="player-item"><span>${esc(safeDisplayName(p.name, 'Player'))} (${num(p.progress)}/10)</span><span>+${num(p.score)} Quiz • +${num(p.arcade)} Arcade</span></div>`
           ).join('');
         } else {
           const sorted = players.slice().sort((a,b) => num(b.score) - num(a.score));
           lb.innerHTML = sorted.map((p, i) =>
-            `<div class="player-item"><span>#${i+1} ${esc(p.name || 'Player')} (${num(p.progress)}/10)</span><span>Quiz: ${num(p.score)} • Arcade: ${num(p.arcade)}</span></div>`
+            `<div class="player-item"><span>#${i+1} ${esc(safeDisplayName(p.name, 'Player'))} (${num(p.progress)}/10)</span><span>Quiz: ${num(p.score)} • Arcade: ${num(p.arcade)}</span></div>`
           ).join('');
         }
       }
@@ -2360,8 +2558,18 @@ ${url}`);
 
   // Quiz Flow
   function startQuiz(fromOnline) {
+    if (!fromOnline && playMode === 'local2p') {
+      for (const id of ['p1Name', 'p2Name']) {
+        const inp = document.getElementById(id);
+        if (inp && isProfaneName(cleanName(inp.value))) {
+          showToast(NAME_REJECT_MSG);
+          inp.focus();
+          return;
+        }
+      }
+    }
     if (!fromOnline) {
-      currentQuestions = buildSyncedQuestionSet(qMode, topic, Math.floor(Math.random() * 1e9), ageGroup);
+      currentQuestions = buildSyncedQuestionSet(qMode, topic, Math.floor(Math.random() * 1e9), ageGroup, true);
     }
     qIndex = 0; quizScore = 0; answered = false;
     activeIsBoss = !fromOnline && isNextQuestBoss();
@@ -2384,7 +2592,7 @@ ${url}`);
     const turnPill = document.getElementById('quizTurnPill');
     if (playMode === 'local2p') {
       turnPill.style.display = 'inline-flex';
-      const pName = p2Turn === 0 ? document.getElementById('p1Name').value : document.getElementById('p2Name').value;
+      const pName = safeDisplayName(p2Turn === 0 ? document.getElementById('p1Name').value : document.getElementById('p2Name').value, p2Turn === 0 ? 'Player 1' : 'Player 2');
       turnPill.textContent = `${pName}'s Turn`;
     } else {
       turnPill.style.display = 'none';
@@ -2482,8 +2690,8 @@ ${url}`);
       banner.style.display = 'block';
       document.getElementById('resultTitle').textContent = (activeIsBoss ? '👾 Boss Quest Complete! ' : 'Quest Complete! ') + `${quizScore}/10${bossMsg}`;
       if (playMode === 'local2p') {
-        const n1 = document.getElementById('p1Name').value || 'P1';
-        const n2 = document.getElementById('p2Name').value || 'P2';
+        const n1 = safeDisplayName(document.getElementById('p1Name').value, 'P1');
+        const n2 = safeDisplayName(document.getElementById('p2Name').value, 'P2');
         document.getElementById('resultSummary').textContent = `${n1}: ${pScores[0]} • ${n2}: ${pScores[1]} — Bonus +${bonus}🪙`;
       } else if (roomRef && activeRoomStyle === 'coop') {
         const coopBonus = 15;
@@ -2955,6 +3163,7 @@ ${url}`);
       const input = document.getElementById('lobbyNameInput');
       const nick = cleanName(input.value);
       if (!nick) return showToast('Please type a name!');
+      if (isProfaneName(nick)) return showToast(NAME_REJECT_MSG);
       saveData.nickname = nick;
       ensureIdentity();
       persistSave();
@@ -3186,6 +3395,7 @@ ${url}`);
       const name = cleanName(document.getElementById('profileNameInput').value);
       const pin = (document.getElementById('profilePinInput').value || '').trim().replace(/[^0-9]/g, '');
       if (!name) return showToast('Enter a player name!');
+      if (isProfaneName(name)) return showToast(NAME_REJECT_MSG);
       if (pin.length !== 4) return showToast('Enter a 4-digit PIN!');
       const oldName = saveData.profileName || saveData.nickname || '';
       const oldPin = pinDigits();

@@ -66,3 +66,7 @@ re-publish the previous `database.rules.json` from that commit.
   game screen fits/scales on phones and tablets, no mid-game scrolling.
 - **Phase 5** — installable PWA (manifest, icon, offline shell),
   pinch-zoom restored, accessibility polish.
+- **Phase 6** — profanity filter for player names (checked at save,
+  masked at display) and age-filtered trivia (190 questions tagged
+  by difficulty; each age band draws its level plus one below, with
+  seen-question rotation for solo/local play).
