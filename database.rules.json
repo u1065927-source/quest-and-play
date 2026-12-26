@@ -62,7 +62,7 @@
           ".validate": false
         },
         ".validate": "newData.hasChildren()",
-        ".write": "auth != null && $id.matches(/^p_[0-9a-f]{32}$|^[a-z0-9]+_[0-9]{4}$/)",
+        ".write": "auth != null && $id.matches(/^(p_[0-9a-f]{32}|[a-z0-9]+_[0-9]{4})$/)",
         "badges": {
           ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000"
         },
@@ -92,9 +92,9 @@
         "$other": {
           ".validate": false
         },
-        ".read": "auth != null && $id.matches(/^p_[0-9a-f]{32}$|^[a-z0-9]+_[0-9]{4}$/)",
+        ".read": "auth != null && $id.matches(/^(p_[0-9a-f]{32}|[a-z0-9]+_[0-9]{4})$/)",
         ".validate": "newData.hasChildren()",
-        ".write": "auth != null && $id.matches(/^p_[0-9a-f]{32}$|^[a-z0-9]+_[0-9]{4}$/)",
+        ".write": "auth != null && $id.matches(/^(p_[0-9a-f]{32}|[a-z0-9]+_[0-9]{4})$/)",
         "achievements": {
           "$other": {
             ".validate": "$other.matches(/^[a-z0-9_]{1,32}$/) && ((newData.isNumber() && newData.val() >= 0 && newData.val() <= 4102444800000) || newData.isBoolean())"
