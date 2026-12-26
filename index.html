@@ -252,7 +252,7 @@
         <button class="btn secondary" id="btnCopyInvite" type="button" style="padding:8px 14px; font-size:0.86rem;">📋 Copy Link</button>
       </div>
       <div class="row" style="justify-content:center; margin-top:8px; gap:6px;">
-        <input id="lobbyInviteName" type="text" maxlength="14" placeholder="Friend's name to ping..." style="max-width:190px; padding:7px 10px; font-size:0.86rem;" />
+        <input id="lobbyInviteName" type="text" maxlength="12" placeholder="Friend's code XXXX-XXXX" style="max-width:210px; padding:7px 10px; font-size:0.86rem; text-transform:uppercase;" />
         <button class="btn gold" id="btnLobbySendInvite" type="button" style="padding:7px 12px; font-size:0.84rem;">Send In-App</button>
       </div>
       <div class="row" style="justify-content:center; margin-top:12px;">
@@ -348,6 +348,7 @@
       </div>
     </div>
   </section>
+  <div class="muted" style="text-align:center; font-size:0.75rem; padding:10px 0 18px;">Build P2 · 26 Dec</div>
 </main>
 
 <!-- AUTO CLOUD PROFILE MODAL -->
@@ -403,9 +404,14 @@
 <div class="modal-backdrop" id="friendsModal">
   <div class="modal">
     <h2>👥 Friends List</h2>
-    <p class="muted">Add friends by name so you can see their live stats and filter the leaderboard to just your crew!</p>
+    <div style="background:rgba(56,189,248,0.10); border:1px solid rgba(56,189,248,0.35); border-radius:12px; padding:10px 12px; margin-bottom:12px; text-align:center;">
+      <div class="muted" style="font-size:0.82rem;">Your invite code — share it only with friends you know</div>
+      <div id="ownInviteCode" style="font-size:1.35rem; font-weight:900; letter-spacing:3px; margin:4px 0;">----</div>
+      <button class="btn secondary" id="btnCopyOwnCode" type="button" style="padding:6px 14px; font-size:0.85rem;">📋 Copy my code</button>
+    </div>
+    <p class="muted">Add friends with their invite code so you can see their live stats, invite them to games, and filter the leaderboard to just your crew!</p>
     <div class="row" style="margin-bottom:12px;">
-      <input id="addFriendInput" type="text" maxlength="14" placeholder="Friend's name (e.g. Sam)" style="flex:1;" />
+      <input id="addFriendInput" type="text" maxlength="12" placeholder="Friend's code (e.g. ABCD-2345)" style="flex:1; text-transform:uppercase;" />
       <button class="btn good" id="btnAddFriend" type="button">+ Add</button>
     </div>
     <div id="friendsListEl" class="player-list"></div>
@@ -451,6 +457,7 @@
     <div class="row" style="justify-content:center; gap:10px;">
       <button class="btn good" id="btnAcceptInvite" type="button">✅ Join Room</button>
       <button class="btn secondary" id="btnDeclineInvite" type="button">✕ Decline</button>
+      <button class="btn secondary" id="btnBlockInvite" type="button" style="display:none;">🚫 Block</button>
     </div>
   </div>
 </div>
@@ -532,27 +539,157 @@ window.QUEST_FIREBASE_CONFIG = {
 
   let cloudSyncTimer = null;
 
-  function getProfileKey() {
-    const name = (saveData.profileName || saveData.nickname || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-    const pin = (saveData.profilePin || '').trim().replace(/[^0-9]/g, '');
-    if (name && pin.length >= 4) return `${name}_${pin}`;
-    if (!saveData.deviceId) saveData.deviceId = 'd_' + Math.random().toString(36).slice(2, 10);
-    return saveData.deviceId;
+  // Phase 2: random profile IDs + invite codes.
+  // Cloud data is keyed by a random profileId only; the display name is a
+  // field and the PIN never appears in any database key or field.
+  // Cross-device name+PIN sync uses syncLookup/<sha256(name|pin)> ->
+  // {profileId}. NOTE: with the database still readable by anyone (until
+  // Phase 3 rules), a 4-digit PIN lookup can be brute-forced, so this is
+  // obfuscation, not security — but no PIN is stored or leaked in keys,
+  // and Phase 3 rules will close the read access.
+  // Invites are addressed invites/<inviteCode>, never by first name. The
+  // code is only published in friendCodes/<code> = {name, profileId}
+  // (no PIN, no save data) and is never put in profile/leaderboard rows.
+  const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I/L/O/0/1
+
+  function randomBytes(n) {
+    const arr = new Uint8Array(n);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(arr);
+    } else {
+      for (let i = 0; i < n; i++) arr[i] = Math.floor(Math.random() * 256);
+    }
+    return arr;
   }
+  function newProfileId() {
+    return 'p_' + Array.from(randomBytes(16)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  function newInviteCode() {
+    return Array.from(randomBytes(8)).map(b => INVITE_ALPHABET[b % INVITE_ALPHABET.length]).join('');
+  }
+  function normalizeInviteCode(v) {
+    return String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+  function isValidInviteCode(c) {
+    return typeof c === 'string' && c.length === 8 && Array.from(c).every(ch => INVITE_ALPHABET.indexOf(ch) >= 0);
+  }
+  function formatInviteCode(c) {
+    const n = normalizeInviteCode(c);
+    return n.length === 8 ? n.slice(0, 4) + '-' + n.slice(4) : n;
+  }
+  function displayName() {
+    return cleanName(saveData.profileName || saveData.nickname) || '';
+  }
+  function normalizedNameKey(name) {
+    return String(name || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+  function pinDigits() {
+    return String(saveData.profilePin || '').replace(/[^0-9]/g, '');
+  }
+  function isLinked() {
+    return !!(normalizedNameKey(saveData.profileName || saveData.nickname) && pinDigits().length === 4);
+  }
+  // Pre-Phase-2 key, only ever used to read/migrate/clean up old data.
+  function legacyProfileKey() {
+    const name = normalizedNameKey(saveData.profileName || saveData.nickname);
+    const pin = pinDigits();
+    return (name && pin.length === 4) ? name + '_' + pin : null;
+  }
+  function ensureIdentity() {
+    if (!/^p_[0-9a-f]{32}$/.test(saveData.profileId || '')) saveData.profileId = newProfileId();
+    if (!isValidInviteCode(saveData.inviteCode || '')) saveData.inviteCode = newInviteCode();
+    return saveData.profileId;
+  }
+  function saveLocalOnly() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (e) {}
+  }
+  async function syncLookupKey(name, pin) {
+    const input = 'quest-play-sync-v1|' + normalizedNameKey(name) + '|' + String(pin || '').replace(/[^0-9]/g, '');
+    try {
+      if (window.crypto && window.crypto.subtle && window.crypto.subtle.digest) {
+        const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch (e) {}
+    // Fallback (non-secure context): cyrb53-based, still never the PIN itself.
+    let out = '';
+    for (let seed = 0; seed < 4; seed++) {
+      let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+      for (let i = 0; i < input.length; i++) {
+        const ch = input.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      out += (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+    }
+    return out;
+  }
+
+  // Friends are {name, code, profileId}; pre-Phase-2 entries were name strings.
+  function friendName(f) { return typeof f === 'string' ? f : cleanName(f && f.name); }
+  function friendCode(f) { return (f && typeof f === 'object') ? normalizeInviteCode(f.code) : ''; }
+  function friendProfileId(f) { return (f && typeof f === 'object' && f.profileId) ? String(f.profileId) : ''; }
+  function normalizeFriends() {
+    if (!Array.isArray(saveData.friends)) saveData.friends = [];
+    saveData.friends = saveData.friends.map(f => {
+      if (typeof f === 'string') return { name: cleanName(f), code: '' };
+      return { name: cleanName(f && f.name), code: friendCode(f), profileId: friendProfileId(f) };
+    }).filter(f => f.name || f.code);
+    if (!Array.isArray(saveData.blockedCodes)) saveData.blockedCodes = [];
+  }
+  normalizeFriends();
 
   function setCloudStatus(text) {
     const el = document.getElementById('cloudSyncStatus');
     if (el) el.textContent = 'Status: ' + text;
   }
 
+  async function publishInviteCode(db) {
+    const name = displayName();
+    if (!name) return false;
+    ensureIdentity();
+    saveLocalOnly();
+    try {
+      const d = db || await ensureFirebase();
+      await d.ref('friendCodes/' + saveData.inviteCode).set({
+        name, profileId: saveData.profileId, updatedAt: Date.now()
+      });
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function updateOwnInviteCodeUI() {
+    const el = document.getElementById('ownInviteCode');
+    if (!el) return;
+    if (!displayName()) {
+      el.textContent = 'Set your player name first';
+      el.style.letterSpacing = '0';
+      el.style.fontSize = '1rem';
+      return;
+    }
+    ensureIdentity();
+    saveLocalOnly();
+    el.style.letterSpacing = '3px';
+    el.style.fontSize = '1.35rem';
+    el.textContent = formatInviteCode(saveData.inviteCode);
+    publishInviteCode();
+  }
+
   async function pushCloudSave(showMsg) {
-    const key = getProfileKey();
-    if (!key) return;
+    if (!isLinked()) {
+      if (showMsg) showToast('Enter your name + 4-digit PIN first to cloud-sync!');
+      return false;
+    }
+    ensureIdentity();
+    saveLocalOnly();
     try {
       const db = await ensureFirebase();
-      const displayName = cleanName(saveData.profileName || saveData.nickname) || 'Player';
+      const key = saveData.profileId;
+      const name = displayName() || 'Player';
       const payload = {
-        name: displayName,
+        name,
         coins: saveData.coins || 0,
         stars: saveData.stars || 0,
         totalQuestions: saveData.totalQuestions || 0,
@@ -567,7 +704,7 @@ window.QUEST_FIREBASE_CONFIG = {
       };
       await db.ref('profiles/' + key).set(payload);
       await db.ref('leaderboard/' + key).set({
-        name: displayName,
+        name,
         stars: saveData.stars || 0,
         coins: saveData.coins || 0,
         bosses: saveData.bossesDefeated || 0,
@@ -575,62 +712,117 @@ window.QUEST_FIREBASE_CONFIG = {
         badges: Object.keys(saveData.achievements || {}).length,
         updatedAt: Date.now()
       });
+      const hash = await syncLookupKey(saveData.profileName || saveData.nickname, pinDigits());
+      await db.ref('syncLookup/' + hash).set({ profileId: key, updatedAt: Date.now() });
+      await publishInviteCode(db);
       const sm = document.getElementById('btnSaveModal');
       if (sm) sm.textContent = '☁️ Saved';
       setCloudStatus('Auto-synced ✅');
       if (showMsg) showToast('Cloud save synced!');
+      return true;
     } catch (e) {
       setCloudStatus('Offline (saved on device)');
+      return false;
     }
   }
 
+  // Max-merge so neither device loses progress; badges union, power-ups max.
+  function mergeRemoteProgress(remote) {
+    if (!remote) return;
+    saveData.coins = Math.max(saveData.coins || 0, num(remote.coins));
+    saveData.stars = Math.max(saveData.stars || 0, num(remote.stars));
+    saveData.totalQuestions = Math.max(saveData.totalQuestions || 0, num(remote.totalQuestions));
+    saveData.questsCompleted = Math.max(saveData.questsCompleted || 0, num(remote.questsCompleted));
+    saveData.bossesDefeated = Math.max(saveData.bossesDefeated || 0, num(remote.bossesDefeated));
+    if (remote.achievements) {
+      saveData.achievements = Object.assign({}, remote.achievements, saveData.achievements || {});
+    }
+    if (remote.powerups) {
+      saveData.powerups = saveData.powerups || {};
+      Object.keys(remote.powerups).forEach(k => {
+        saveData.powerups[k] = Math.max(num(saveData.powerups[k]), num(remote.powerups[k]));
+      });
+    }
+    if (remote.highScores) {
+      saveData.highScores = saveData.highScores || {};
+      Object.keys(remote.highScores).forEach(k => {
+        saveData.highScores[k] = Math.max(num(saveData.highScores[k]), num(remote.highScores[k]));
+      });
+    }
+    if (remote.unlockedLevels) {
+      saveData.unlockedLevels = saveData.unlockedLevels || {};
+      Object.keys(remote.unlockedLevels).forEach(k => {
+        saveData.unlockedLevels[k] = Math.max(num(saveData.unlockedLevels[k]) || 1, num(remote.unlockedLevels[k]) || 1);
+      });
+    }
+  }
+  function applyAdminOverride(remote) {
+    saveData.coins = num(remote.coins);
+    saveData.stars = num(remote.stars);
+    saveData.totalQuestions = num(remote.totalQuestions);
+    saveData.questsCompleted = num(remote.questsCompleted);
+    saveData.bossesDefeated = num(remote.bossesDefeated);
+    if (remote.highScores) saveData.highScores = Object.assign({}, remote.highScores);
+    if (remote.unlockedLevels) saveData.unlockedLevels = Object.assign({}, remote.unlockedLevels);
+    if (remote.achievements) saveData.achievements = Object.assign({}, remote.achievements);
+    if (remote.powerups) saveData.powerups = Object.assign({}, remote.powerups);
+    saveData.lastAppliedOverrideAt = num(remote.adminOverrideAt);
+  }
+
   async function pullCloudSave(showMsg) {
-    const key = getProfileKey();
-    if (!key) return false;
+    if (!isLinked()) {
+      setCloudStatus('Saved on this device (enter Name + 4-digit PIN to cloud-sync)');
+      return false;
+    }
+    ensureIdentity();
+    saveLocalOnly();
     try {
       const db = await ensureFirebase();
-      const snap = await db.ref('profiles/' + key).once('value');
-      if (!snap.exists()) {
-        await pushCloudSave(false);
-        return true;
+      const previousId = saveData.profileId;
+      // Cross-device: name+PIN lookup may point at an existing profile.
+      const hash = await syncLookupKey(saveData.profileName || saveData.nickname, pinDigits());
+      const lookupSnap = await db.ref('syncLookup/' + hash).once('value');
+      const lookup = lookupSnap.exists() ? (lookupSnap.val() || {}) : {};
+      const remotes = [];
+      if (/^p_[0-9a-f]{32}$/.test(lookup.profileId || '') && lookup.profileId !== previousId) {
+        // Merge anything this device already wrote under its own ID, then adopt.
+        const prevSnap = await db.ref('profiles/' + previousId).once('value');
+        if (prevSnap.exists()) remotes.push(prevSnap.val() || {});
+        saveData.profileId = lookup.profileId;
       }
-      const remote = snap.val() || {};
-      // Merge using highest progress so neither device loses unlocks/coins
-      const mergedScores = Object.assign({}, saveData.highScores || {});
-      if (remote.highScores) {
-        Object.keys(remote.highScores).forEach(k => {
-          mergedScores[k] = Math.max(mergedScores[k] || 0, remote.highScores[k] || 0);
-        });
+      const snap = await db.ref('profiles/' + saveData.profileId).once('value');
+      if (snap.exists()) remotes.push(snap.val() || {});
+      // Legacy pre-Phase-2 node: merge every load (a stale old-build device
+      // may have written progress there), then clean it up below so the
+      // PIN-bearing key does not persist.
+      const legacyKey = legacyProfileKey();
+      if (legacyKey) {
+        const legacySnap = await db.ref('profiles/' + legacyKey).once('value');
+        if (legacySnap.exists()) remotes.push(legacySnap.val() || {});
       }
-      const mergedLevels = Object.assign({}, saveData.unlockedLevels || {});
-      if (remote.unlockedLevels) {
-        Object.keys(remote.unlockedLevels).forEach(k => {
-          mergedLevels[k] = Math.max(mergedLevels[k] || 1, remote.unlockedLevels[k] || 1);
-        });
-      }
-      const hasAdminOverride = !!(remote.adminOverrideAt && remote.adminOverrideAt > (saveData.lastAppliedOverrideAt || 0));
-      if (hasAdminOverride) {
-        saveData.coins = Number(remote.coins || 0);
-        saveData.stars = Number(remote.stars || 0);
-        saveData.totalQuestions = Number(remote.totalQuestions || 0);
-        saveData.questsCompleted = Number(remote.questsCompleted || 0);
-        saveData.bossesDefeated = Number(remote.bossesDefeated || 0);
-        saveData.highScores = Object.assign({}, remote.highScores || {});
-        saveData.unlockedLevels = Object.assign({}, remote.unlockedLevels || {});
-        saveData.lastAppliedOverrideAt = Number(remote.adminOverrideAt);
-      } else {
-        saveData.coins = Math.max(saveData.coins || 0, Number(remote.coins || 0));
-        saveData.stars = Math.max(saveData.stars || 0, Number(remote.stars || 0));
-        saveData.totalQuestions = Math.max(saveData.totalQuestions || 0, Number(remote.totalQuestions || 0));
-        saveData.questsCompleted = Math.max(saveData.questsCompleted || 0, Number(remote.questsCompleted || 0));
-        saveData.bossesDefeated = Math.max(saveData.bossesDefeated || 0, Number(remote.bossesDefeated || 0));
-        saveData.highScores = mergedScores;
-        saveData.unlockedLevels = mergedLevels;
-      }
-      saveData.nickname = cleanName(remote.name) || cleanName(saveData.profileName || saveData.nickname);
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (e) {}
+      remotes.forEach(mergeRemoteProgress);
+      const newestOverride = remotes
+        .filter(r => num(r.adminOverrideAt) > num(saveData.lastAppliedOverrideAt))
+        .sort((a, b) => num(b.adminOverrideAt) - num(a.adminOverrideAt))[0];
+      if (newestOverride) applyAdminOverride(newestOverride);
+      const remoteName = remotes.map(r => cleanName(r.name)).filter(Boolean)[0];
+      saveData.nickname = displayName() || remoteName || saveData.nickname;
+      saveLocalOnly();
       updateHeader();
       if (saveData.nickname) document.getElementById('onlineName').value = saveData.nickname;
+      const pushed = await pushCloudSave(false);
+      if (pushed) {
+        // New random-key entries are confirmed written: remove own legacy
+        // nodes (stops the PIN leak) and any superseded own profile.
+        if (legacyKey) {
+          await db.ref('leaderboard/' + legacyKey).remove().catch(() => {});
+          await db.ref('profiles/' + legacyKey).remove().catch(() => {});
+        }
+        if (previousId && previousId !== saveData.profileId) {
+          await db.ref('leaderboard/' + previousId).remove().catch(() => {});
+          await db.ref('profiles/' + previousId).remove().catch(() => {});
+        }
+      }
       setCloudStatus('Loaded & synced ✅');
       if (showMsg) showToast('Profile loaded!');
       return true;
@@ -641,12 +833,12 @@ window.QUEST_FIREBASE_CONFIG = {
   }
 
   function persistSave() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (e) {}
+    saveLocalOnly();
     updateHeader();
     if (saveData.nickname) {
       document.getElementById('onlineName').value = saveData.nickname;
     }
-    if (getProfileKey()) {
+    if (isLinked()) {
       const sm = document.getElementById('btnSaveModal'); if (sm) sm.textContent = '☁️ Saving…';
       clearTimeout(cloudSyncTimer);
       cloudSyncTimer = setTimeout(() => { pushCloudSave(false); }, 500);
@@ -731,12 +923,15 @@ window.QUEST_FIREBASE_CONFIG = {
 
   let lbFilter = 'all';
 
-  function isFriendName(name) {
-    if (!name) return false;
-    const low = String(name).trim().toLowerCase();
-    const myName = String(saveData.profileName || saveData.nickname || '').trim().toLowerCase();
-    if (myName && low === myName) return true;
-    return (saveData.friends || []).some(f => String(f || '').trim().toLowerCase() === low);
+  function isFriendRow(key, p) {
+    if (key && saveData.profileId && key === saveData.profileId) return true;
+    const myName = displayName().toLowerCase();
+    if (myName && String(p.name || '').trim().toLowerCase() === myName) return true;
+    return (saveData.friends || []).some(f => {
+      if (key && friendProfileId(f) && friendProfileId(f) === key) return true;
+      const fn = friendName(f).toLowerCase();
+      return fn && fn === String(p.name || '').trim().toLowerCase();
+    });
   }
 
   async function renderGlobalLeaderboard() {
@@ -747,9 +942,10 @@ window.QUEST_FIREBASE_CONFIG = {
       const db = await ensureFirebase();
       const snap = await db.ref('leaderboard').once('value');
       const data = snap.val() || {};
-      let rows = Object.values(data).sort((a, b) => num(b.stars) - num(a.stars) || num(b.coins) - num(a.coins));
+      let rows = Object.keys(data).map(k => Object.assign({ _key: k }, data[k]))
+        .sort((a, b) => num(b.stars) - num(a.stars) || num(b.coins) - num(a.coins));
       if (lbFilter === 'friends') {
-        rows = rows.filter(p => isFriendName(p.name));
+        rows = rows.filter(p => isFriendRow(p._key, p));
       }
       rows = rows.slice(0, 20);
       if (rows.length === 0) {
@@ -770,12 +966,45 @@ window.QUEST_FIREBASE_CONFIG = {
     }
   }
 
+  async function lookupFriendCode(code) {
+    const c = normalizeInviteCode(code);
+    if (!isValidInviteCode(c)) return null;
+    try {
+      const db = await ensureFirebase();
+      const snap = await db.ref('friendCodes/' + c).once('value');
+      if (!snap.exists()) return null;
+      const v = snap.val() || {};
+      return { name: cleanName(v.name) || 'Player', code: c, profileId: v.profileId ? String(v.profileId) : '' };
+    } catch (e) { return null; }
+  }
+
+  async function promptForFriendCode(idx) {
+    const entry = (saveData.friends || [])[idx];
+    if (!entry) return null;
+    if (friendCode(entry)) return entry;
+    const typed = prompt('Ask ' + (friendName(entry) || 'your friend') + ' for their invite code (in their 👥 Friends list), then type it here:', '');
+    if (!typed) return null;
+    const found = await lookupFriendCode(typed);
+    if (!found) {
+      showToast('That code was not found — check it and try again!');
+      return null;
+    }
+    entry.name = found.name;
+    entry.code = found.code;
+    entry.profileId = found.profileId;
+    persistSave();
+    renderFriendsModal();
+    return entry;
+  }
+
   async function renderFriendsModal() {
     const el = document.getElementById('friendsListEl');
     if (!el) return;
+    updateOwnInviteCodeUI();
+    normalizeFriends();
     const list = saveData.friends || [];
     if (list.length === 0) {
-      el.innerHTML = '<div class="muted">No friends added yet. Type a friend\'s name above and tap + Add!</div>';
+      el.innerHTML = '<div class="muted">No friends added yet. Type a friend\'s invite code above and tap + Add!</div>';
       return;
     }
     el.innerHTML = '<div class="muted">Loading friends...</div>';
@@ -783,29 +1012,36 @@ window.QUEST_FIREBASE_CONFIG = {
     try {
       const db = await ensureFirebase();
       const snap = await db.ref('leaderboard').once('value');
-      boardRows = Object.values(snap.val() || {});
+      const data = snap.val() || {};
+      boardRows = Object.keys(data).map(k => Object.assign({ _key: k }, data[k]));
     } catch (e) {}
 
-    el.innerHTML = list.map((fname, idx) => {
-      const match = boardRows.find(p => String(p.name || '').trim().toLowerCase() === String(fname || '').trim().toLowerCase());
+    el.innerHTML = list.map((f, idx) => {
+      const match = boardRows.find(p =>
+        (friendProfileId(f) && p._key === friendProfileId(f)) ||
+        String(p.name || '').trim().toLowerCase() === friendName(f).toLowerCase());
       const stats = match
         ? `⭐ ${num(match.stars)} • 🪙 ${num(match.coins)} • 👾 ${num(match.bosses)}`
         : 'Not played yet';
+      const codeLine = friendCode(f)
+        ? 'Code ' + esc(formatInviteCode(friendCode(f)))
+        : 'Needs invite code 🔑 — tap 🤝/⚔️ to add it';
+      const invTitle = friendCode(f) ? '' : ' (needs their invite code first)';
       return `<div class="player-item">
-        <div><strong>👤 ${esc(fname)}</strong><div class="muted" style="font-size:0.78rem; margin:2px 0 0;">${stats}</div></div>
+        <div><strong>👤 ${esc(friendName(f) || 'Friend')}</strong><div class="muted" style="font-size:0.78rem; margin:2px 0 0;">${stats}<br>${codeLine}</div></div>
         <div class="row" style="gap:6px;">
-          <button class="icon-btn" data-invcoop="${esc(fname)}" type="button" title="Invite to Co-op">🤝</button>
-          <button class="icon-btn" data-invvs="${esc(fname)}" type="button" title="Invite to Versus">⚔️</button>
+          <button class="icon-btn" data-invcoop="${idx}" type="button" title="Invite to Co-op${invTitle}">${friendCode(f) ? '🤝' : '🔑'}</button>
+          <button class="icon-btn" data-invvs="${idx}" type="button" title="Invite to Versus${invTitle}">${friendCode(f) ? '⚔️' : '🔑'}</button>
           <button class="icon-btn" data-rmfriend="${idx}" type="button" title="Remove">✕</button>
         </div>
       </div>`;
     }).join('');
 
     el.querySelectorAll('button[data-invcoop]').forEach(btn => {
-      btn.onclick = () => quickInviteFriend(btn.dataset.invcoop, 'coop');
+      btn.onclick = () => quickInviteFriend(Number(btn.dataset.invcoop), 'coop');
     });
     el.querySelectorAll('button[data-invvs]').forEach(btn => {
-      btn.onclick = () => quickInviteFriend(btn.dataset.invvs, 'versus');
+      btn.onclick = () => quickInviteFriend(Number(btn.dataset.invvs), 'versus');
     });
     el.querySelectorAll('button[data-rmfriend]').forEach(btn => {
       btn.onclick = () => {
@@ -1442,7 +1678,9 @@ window.QUEST_FIREBASE_CONFIG = {
     }
     input.style.borderColor = 'rgba(255,255,255,0.18)';
     saveData.nickname = nick;
+    ensureIdentity();
     persistSave();
+    startInviteWatcher();
     const lobbyInput = document.getElementById('lobbyNameInput');
     if (lobbyInput) lobbyInput.value = nick;
     return nick;
@@ -1476,18 +1714,17 @@ ${url}`);
     }
   }
 
-  function normalizeNameKey(name) {
-    return (name || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-  }
-
-  async function sendInAppInvite(friendName, roomCodeVal, style) {
-    const fKey = normalizeNameKey(friendName);
-    if (!fKey) return false;
+  async function sendInAppInvite(friendCodeVal, roomCodeVal, style) {
+    const code = normalizeInviteCode(friendCodeVal);
+    if (!isValidInviteCode(code)) return false;
     try {
       const db = await ensureFirebase();
+      ensureIdentity();
+      saveLocalOnly();
       const fromName = cleanName(saveData.profileName || saveData.nickname || document.getElementById('onlineName').value) || 'A friend';
-      await db.ref('invites/' + fKey).push({
+      await db.ref('invites/' + code).push({
         from: fromName,
+        fromCode: saveData.inviteCode,
         roomCode: roomCodeVal,
         mode: style,
         createdAt: Date.now()
@@ -1498,7 +1735,13 @@ ${url}`);
     }
   }
 
-  async function quickInviteFriend(friendName, style) {
+  async function quickInviteFriend(friendIdx, style) {
+    let entry = (saveData.friends || [])[friendIdx];
+    if (!entry) return;
+    if (!friendCode(entry)) {
+      entry = await promptForFriendCode(friendIdx);
+      if (!entry) return; // never fall back to inviting by name
+    }
     onlineStyle = style;
     document.querySelectorAll('#onlineStyleChips .chip').forEach(x => {
       x.classList.toggle('active', x.dataset.style === style);
@@ -1510,13 +1753,64 @@ ${url}`);
     }
     await createOnlineRoom();
     if (roomCode) {
-      const sent = await sendInAppInvite(friendName, roomCode, style);
+      const sent = await sendInAppInvite(friendCode(entry), roomCode, style);
       if (sent) {
-        showToast(`📨 Invite sent to ${friendName} in Quest & Play!`);
+        showToast(`📨 Invite sent to ${friendName(entry)} in Quest & Play!`);
       } else {
         showToast(`Room ${roomCode} ready — tap Share Invite Link to send!`);
       }
     }
+  }
+
+  // Incoming invites: listen only on our own unguessable code.
+  let inviteWatchRef = null;
+  let pendingInvite = null;
+  const seenInviteKeys = new Set();
+  const lastInviteAtBySender = {};
+  async function startInviteWatcher() {
+    if (!displayName()) return;
+    ensureIdentity();
+    saveLocalOnly();
+    try {
+      const db = await ensureFirebase();
+      await publishInviteCode(db);
+      if (inviteWatchRef) inviteWatchRef.off();
+      inviteWatchRef = db.ref('invites/' + saveData.inviteCode);
+      inviteWatchRef.on('child_added', snap => {
+        const inv = snap.val();
+        if (!inv || !inv.roomCode) return;
+        if (seenInviteKeys.has(snap.key)) return;
+        seenInviteKeys.add(snap.key);
+        if (inv.createdAt && (Date.now() - inv.createdAt) > 15 * 60 * 1000) {
+          snap.ref.remove().catch(() => {});
+          return;
+        }
+        const senderKey = normalizeInviteCode(inv.fromCode) || String(inv.from || '').toLowerCase();
+        if (senderKey && (saveData.blockedCodes || []).indexOf(senderKey) >= 0) {
+          snap.ref.remove().catch(() => {});
+          return;
+        }
+        // Rate-limit: one popup per sender per minute, no repeated beeps.
+        const now = Date.now();
+        if (senderKey && lastInviteAtBySender[senderKey] && (now - lastInviteAtBySender[senderKey]) < 60000) {
+          snap.ref.remove().catch(() => {});
+          return;
+        }
+        if (pendingInvite) { // one popup at a time
+          snap.ref.remove().catch(() => {});
+          return;
+        }
+        if (senderKey) lastInviteAtBySender[senderKey] = now;
+        pendingInvite = { inv, ref: snap.ref };
+        const modeLabel = inv.mode === 'coop' ? '🤝 Team Co-op' : '⚔️ Versus';
+        document.getElementById('incomingInviteText').innerHTML =
+          `<strong>${esc(inv.from || 'A friend')}</strong> invited you to a <strong>${modeLabel}</strong> game!<br>Room Code: <span style="color:#facc15; font-weight:900; letter-spacing:2px;">${esc(inv.roomCode)}</span>`;
+        const blockBtn = document.getElementById('btnBlockInvite');
+        if (blockBtn) blockBtn.style.display = isValidInviteCode(normalizeInviteCode(inv.fromCode)) ? '' : 'none';
+        document.getElementById('incomingInviteModal').classList.add('active');
+        beep(740, 0.14, 'triangle');
+      });
+    } catch (e) {}
   }
 
   async function createOnlineRoom() {
@@ -2188,7 +2482,9 @@ ${url}`);
       const nick = cleanName(input.value);
       if (!nick) return showToast('Please type a name!');
       saveData.nickname = nick;
+      ensureIdentity();
       persistSave();
+      startInviteWatcher();
       document.getElementById('onlineName').value = nick;
       roomRef.child('players/' + playerId).update({ name: nick });
       showToast('Name updated to ' + nick + '!');
@@ -2228,18 +2524,42 @@ ${url}`);
     };
     document.getElementById('btnCloseFriendsModal').onclick = () => document.getElementById('friendsModal').classList.remove('active');
     document.getElementById('btnRefreshFriends').onclick = renderFriendsModal;
-    document.getElementById('btnAddFriend').onclick = () => {
-      const inp = document.getElementById('addFriendInput');
-      const name = cleanName(inp.value);
-      if (!name) return showToast('Type a friend\'s name first!');
-      if (!saveData.friends) saveData.friends = [];
-      if (saveData.friends.some(f => String(f || '').toLowerCase() === name.toLowerCase())) {
-        return showToast(name + ' is already on your list!');
+    document.getElementById('btnCopyOwnCode').onclick = async () => {
+      if (!displayName()) return showToast('Set your player name first!');
+      ensureIdentity();
+      saveLocalOnly();
+      const code = formatInviteCode(saveData.inviteCode);
+      try {
+        await navigator.clipboard.writeText(code);
+        showToast('Invite code copied: ' + code);
+      } catch (e) {
+        prompt('Copy your invite code:', code);
       }
-      saveData.friends.push(name);
+    };
+    document.getElementById('btnAddFriend').onclick = async () => {
+      const inp = document.getElementById('addFriendInput');
+      const code = normalizeInviteCode(inp.value);
+      if (!isValidInviteCode(code)) return showToast('Type your friend\'s invite code (e.g. ABCD-2345)!');
+      ensureIdentity();
+      if (code === saveData.inviteCode) return showToast('That\'s your own code!');
+      normalizeFriends();
+      if (saveData.friends.some(f => friendCode(f) === code)) {
+        return showToast('That friend is already on your list!');
+      }
+      const found = await lookupFriendCode(code);
+      if (!found) return showToast('Code not found — ask your friend to open Quest & Play, then check the code!');
+      // Merge into an existing name-only entry for the same friend if present.
+      const existing = saveData.friends.find(f => !friendCode(f) &&
+        friendName(f).toLowerCase() === found.name.toLowerCase());
+      if (existing) {
+        existing.code = found.code;
+        existing.profileId = found.profileId;
+      } else {
+        saveData.friends.push(found);
+      }
       inp.value = '';
       persistSave();
-      showToast('Added ' + name + '!');
+      showToast('Added ' + found.name + '!');
       renderFriendsModal();
     };
 
@@ -2316,9 +2636,9 @@ ${url}`);
     // Auto Cloud Profile modal
     let profileWatchRef = null;
     async function startProfileOverrideWatcher() {
-      const key = getProfileKey();
-      const hasPin = !!(saveData.profileName && (saveData.profilePin || '').replace(/[^0-9]/g, '').length === 4);
-      if (!key || !hasPin) return;
+      if (!isLinked()) return;
+      ensureIdentity();
+      const key = saveData.profileId;
       try {
         const db = await ensureFirebase();
         if (profileWatchRef) profileWatchRef.off();
@@ -2349,13 +2669,13 @@ ${url}`);
       } catch (e) {}
     }
 
-    if (getProfileKey()) {
+    if (isLinked()) {
       pullCloudSave(false).then(() => startProfileOverrideWatcher());
     }
     document.getElementById('btnSaveModal').onclick = () => {
       document.getElementById('profileNameInput').value = saveData.profileName || saveData.nickname || '';
       document.getElementById('profilePinInput').value = saveData.profilePin || '';
-      setCloudStatus(getProfileKey() ? 'Linked & ready' : 'Saved on this device (enter Name + 4-digit PIN to cloud-sync)');
+      setCloudStatus(isLinked() ? 'Linked & ready' : 'Saved on this device (enter Name + 4-digit PIN to cloud-sync)');
       document.getElementById('saveModal').classList.add('active');
     };
     document.getElementById('btnCloseSaveModal').onclick = () => document.getElementById('saveModal').classList.remove('active');
@@ -2364,13 +2684,34 @@ ${url}`);
       const pin = (document.getElementById('profilePinInput').value || '').trim().replace(/[^0-9]/g, '');
       if (!name) return showToast('Enter a player name!');
       if (pin.length !== 4) return showToast('Enter a 4-digit PIN!');
+      const oldName = saveData.profileName || saveData.nickname || '';
+      const oldPin = pinDigits();
+      const wasLinked = isLinked();
       saveData.profileName = name;
       saveData.profilePin = pin;
       saveData.nickname = name;
-      persistSave();
+      if (wasLinked && normalizedNameKey(oldName) !== normalizedNameKey(name)) {
+        // Different player on this device: fresh identity, lookup adopts theirs.
+        saveData.profileId = '';
+        saveData.inviteCode = '';
+      }
+      ensureIdentity();
+      saveLocalOnly(); // pull merges first; no debounced push overwriting remote
       setCloudStatus('Linking...');
       await pullCloudSave(true);
+      if (wasLinked && normalizedNameKey(oldName) === normalizedNameKey(name) && oldPin && oldPin !== pin) {
+        // PIN changed: retire the old lookup + legacy nodes for the old PIN.
+        try {
+          const db = await ensureFirebase();
+          const oldHash = await syncLookupKey(oldName, oldPin);
+          await db.ref('syncLookup/' + oldHash).remove().catch(() => {});
+          const oldLegacy = normalizedNameKey(oldName) + '_' + oldPin;
+          await db.ref('leaderboard/' + oldLegacy).remove().catch(() => {});
+          await db.ref('profiles/' + oldLegacy).remove().catch(() => {});
+        } catch (e) {}
+      }
       startProfileOverrideWatcher();
+      startInviteWatcher();
       document.getElementById('saveModal').classList.remove('active');
     };
     document.getElementById('btnSyncNow').onclick = () => pushCloudSave(true);
@@ -2379,46 +2720,19 @@ ${url}`);
     document.getElementById('btnLobbySendInvite').onclick = async () => {
       if (!roomCode) return;
       const inp = document.getElementById('lobbyInviteName');
-      const target = cleanName(inp.value);
-      if (!target) return showToast('Enter a friend\'s name first!');
-      const ok = await sendInAppInvite(target, roomCode, activeRoomStyle);
+      const code = normalizeInviteCode(inp.value);
+      if (!isValidInviteCode(code)) return showToast('Enter your friend\'s invite code (e.g. ABCD-2345)!');
+      const found = await lookupFriendCode(code);
+      const ok = await sendInAppInvite(code, roomCode, activeRoomStyle);
       if (ok) {
         inp.value = '';
-        showToast(`📨 Invite sent to ${target}!`);
+        showToast(`📨 Invite sent${found ? ' to ' + found.name : ''}!`);
       } else {
         showToast('Could not send invite right now.');
       }
     };
 
-    // Listen for incoming in-app invites
-    let inviteWatchRef = null;
-    let pendingInvite = null;
-    async function startInviteWatcher() {
-      const myName = saveData.profileName || saveData.nickname || '';
-      const myKey = normalizeNameKey(myName);
-      if (!myKey) return;
-      try {
-        const db = await ensureFirebase();
-        if (inviteWatchRef) inviteWatchRef.off();
-        inviteWatchRef = db.ref('invites/' + myKey);
-        inviteWatchRef.on('child_added', snap => {
-          const inv = snap.val();
-          if (!inv || !inv.roomCode) return;
-          // Ignore stale invites older than 15 minutes
-          if (inv.createdAt && (Date.now() - inv.createdAt) > 15 * 60 * 1000) {
-            snap.ref.remove().catch(() => {});
-            return;
-          }
-          pendingInvite = { inv, ref: snap.ref };
-          const modeLabel = inv.mode === 'coop' ? '🤝 Team Co-op' : '⚔️ Versus';
-          document.getElementById('incomingInviteText').innerHTML =
-            `<strong>${esc(inv.from || 'A friend')}</strong> invited you to a <strong>${modeLabel}</strong> game!<br>Room Code: <span style="color:#facc15; font-weight:900; letter-spacing:2px;">${esc(inv.roomCode)}</span>`;
-          document.getElementById('incomingInviteModal').classList.add('active');
-          beep(740, 0.14, 'triangle');
-        });
-      } catch (e) {}
-    }
-
+    // Incoming invites: startInviteWatcher() is defined at app level.
     document.getElementById('btnAcceptInvite').onclick = async () => {
       document.getElementById('incomingInviteModal').classList.remove('active');
       if (!pendingInvite) return;
@@ -2446,14 +2760,22 @@ ${url}`);
         pendingInvite = null;
       }
     };
+    document.getElementById('btnBlockInvite').onclick = () => {
+      document.getElementById('incomingInviteModal').classList.remove('active');
+      if (pendingInvite) {
+        const code = normalizeInviteCode(pendingInvite.inv.fromCode);
+        if (isValidInviteCode(code)) {
+          if (!Array.isArray(saveData.blockedCodes)) saveData.blockedCodes = [];
+          if (saveData.blockedCodes.indexOf(code) < 0) saveData.blockedCodes.push(code);
+          saveLocalOnly();
+          showToast('Blocked — no more invites from them.');
+        }
+        pendingInvite.ref.remove().catch(() => {});
+        pendingInvite = null;
+      }
+    };
 
     startInviteWatcher();
-    // Restart invite watcher when player links/updates profile name
-    const origLinkClick = document.getElementById('btnLinkProfile').onclick;
-    document.getElementById('btnLinkProfile').onclick = async () => {
-      await origLinkClick();
-      startInviteWatcher();
-    };
 
     // Auto-fill Online Room join code if opened from an invite link (?join=XXXX)
     try {
